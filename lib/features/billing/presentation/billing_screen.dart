@@ -9,6 +9,9 @@ import '../../products/providers/product_list_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/checkout_provider.dart';
 import 'widgets/weight_input_dialog.dart';
+import '../../settings/presentation/printer_setup_screen.dart';
+import '../../../core/database/database_provider.dart';
+import 'barcode_scanner_sheet.dart';
 
 class BillingScreen extends ConsumerStatefulWidget {
   const BillingScreen({super.key});
@@ -19,6 +22,29 @@ class BillingScreen extends ConsumerStatefulWidget {
 
 class _BillingScreenState extends ConsumerState<BillingScreen> {
   String _searchQuery = '';
+
+  Future<void> _scanBarcode() async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const BarcodeScannerSheet(),
+    );
+
+    if (code == null || code.isEmpty) return;
+
+    final db = ref.read(appDatabaseProvider);
+    final product = await db.productsDao.getByBarcode(code);
+
+    if (!mounted) return;
+    if (product == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Product not found for barcode: $code')),
+      );
+      return;
+    }
+
+    await _onProductTap(product);
+  }
 
   Future<void> _onProductTap(Product product) async {
     double qty = 1.0;
@@ -63,6 +89,21 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       appBar: AppBar(
         title: const Text('Grocery POS'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.qr_code_scanner),
+            tooltip: 'Scan Barcode',
+            onPressed: _scanBarcode,
+          ),
+          IconButton(
+            icon: const Icon(Icons.print_outlined),
+            tooltip: 'Printer Setup',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PrinterSetupScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.add_box_outlined),
             tooltip: 'Add Product',

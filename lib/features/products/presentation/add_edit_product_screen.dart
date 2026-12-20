@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../billing/presentation/barcode_scanner_sheet.dart';
 
 class AddEditProductScreen extends ConsumerStatefulWidget {
   final Product? existingProduct;
@@ -46,6 +47,20 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     _priceCtrl.dispose();
     _stockCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _scanBarcodeForProduct() async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const BarcodeScannerSheet(),
+    );
+
+    if (code != null && code.isNotEmpty) {
+      setState(() {
+        _barcodeCtrl.text = code;
+      });
+    }
   }
 
   Future<void> _saveProduct() async {
@@ -96,9 +111,14 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _barcodeCtrl,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Barcode (Optional)',
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.qr_code_scanner),
+                  tooltip: 'Scan Barcode',
+                  onPressed: _scanBarcodeForProduct,
+                ),
               ),
             ),
             const SizedBox(height: 12),

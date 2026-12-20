@@ -12,6 +12,7 @@ import 'tables/sale_items_table.dart';
 import 'tables/credit_payments_table.dart';
 import 'daos/products_dao.dart';
 import 'daos/sales_dao.dart';
+import 'daos/customers_dao.dart';
 
 part 'app_database.g.dart';
 
@@ -24,7 +25,7 @@ part 'app_database.g.dart';
     SaleItems,
     CreditPayments,
   ],
-  daos: [ProductsDao, SalesDao],
+  daos: [ProductsDao, SalesDao, CustomersDao],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());

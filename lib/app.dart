@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'features/products/presentation/add_edit_product_screen.dart';
+import 'features/billing/presentation/billing_screen.dart';
 
 class GroceryPosApp extends StatelessWidget {
   const GroceryPosApp({super.key});
@@ -13,7 +13,7 @@ class GroceryPosApp extends StatelessWidget {
         colorSchemeSeed: Colors.green,
         useMaterial3: true,
       ),
-      home: const AddEditProductScreen(),
+      home: const BillingScreen(),
     );
   }
 }

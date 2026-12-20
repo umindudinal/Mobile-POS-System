@@ -14,6 +14,10 @@ import '../../../core/database/database_provider.dart';
 import 'barcode_scanner_sheet.dart';
 import '../../credit_ledger/presentation/customers_screen.dart';
 import '../../reports/presentation/daily_report_screen.dart';
+import '../../credit_ledger/providers/credit_provider.dart';
+import '../../products/presentation/products_screen.dart';
+import '../../../core/network/connectivity_provider.dart';
+import '../../../core/services/sync_service.dart';
 
 class BillingScreen extends ConsumerStatefulWidget {
   const BillingScreen({super.key});
@@ -24,6 +28,32 @@ class BillingScreen extends ConsumerStatefulWidget {
 
 class _BillingScreenState extends ConsumerState<BillingScreen> {
   String _searchQuery = '';
+
+  bool _isSyncing = false;
+
+  Future<void> _syncNow() async {
+    if (_isSyncing) return;
+    setState(() => _isSyncing = true);
+
+    try {
+      await ref.read(syncServiceProvider).syncAll();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sync completed successfully!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Sync failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSyncing = false);
+      }
+    }
+  }
 
   Future<void> _scanBarcode() async {
     final code = await showModalBottomSheet<String>(
@@ -82,15 +112,42 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     );
   }
 
+
   @override
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(productsListProvider);
     final cart = ref.watch(cartProvider);
+      final isOnline = ref.watch(isOnlineProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Grocery POS'),
         actions: [
+
+          IconButton(
+            icon: _isSyncing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    isOnline ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                    color: isOnline ? Colors.green : Colors.red,
+                  ),
+            tooltip: isOnline ? 'Sync Now' : 'Offline',
+            onPressed: isOnline && !_isSyncing ? _syncNow : null,
+          ),
+          IconButton(
+            icon: const Icon(Icons.inventory_2_outlined),
+            tooltip: 'Manage Products',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ProductsScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.bar_chart_outlined),
             tooltip: 'Daily Report',
@@ -140,6 +197,26 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       ),
       body: Column(
         children: [
+
+          if (!isOnline)
+            Container(
+              width: double.infinity,
+              color: Colors.orange.shade100,
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+              child: const Row(
+                children: [
+                  Icon(Icons.wifi_off, size: 16, color: Colors.deepOrange),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Offline Mode — බිල් local phone එකේ save වෙනවා. Internet ආවම Sync කරන්න.',
+                      style: TextStyle(fontSize: 12, color: Colors.deepOrange),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(
@@ -254,17 +331,26 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   }
 }
 
-class _CartSheet extends ConsumerWidget {
+class _CartSheet extends ConsumerStatefulWidget {
   const _CartSheet();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CartSheet> createState() => _CartSheetState();
+}
+
+class _CartSheetState extends ConsumerState<_CartSheet> {
+  String _paymentMethod = 'cash'; // 'cash' or 'credit'
+  String? _selectedCustomerId;
+
+  @override
+  Widget build(BuildContext context) {
     final cart = ref.watch(cartProvider);
+    final customersAsync = ref.watch(customersListProvider);
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.6,
-      maxChildSize: 0.9,
+      initialChildSize: 0.72,
+      maxChildSize: 0.92,
       builder: (context, scrollController) {
         return Padding(
           padding: const EdgeInsets.all(16),
@@ -318,6 +404,66 @@ class _CartSheet extends ConsumerWidget {
                 ),
               ),
               const Divider(),
+              // Cash / Credit Selector
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(
+                    value: 'cash',
+                    label: Text('Cash'),
+                    icon: Icon(Icons.payments_outlined),
+                  ),
+                  ButtonSegment(
+                    value: 'credit',
+                    label: Text('Credit (ණයට)'),
+                    icon: Icon(Icons.menu_book_outlined),
+                  ),
+                ],
+                selected: {_paymentMethod},
+                onSelectionChanged: (selection) {
+                  setState(() {
+                    _paymentMethod = selection.first;
+                    if (_paymentMethod == 'cash') {
+                      _selectedCustomerId = null;
+                    }
+                  });
+                },
+              ),
+              if (_paymentMethod == 'credit') ...[
+                const SizedBox(height: 12),
+                customersAsync.when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (e, _) => Text('Error loading customers: $e'),
+                  data: (customers) {
+                    if (customers.isEmpty) {
+                      return const Text(
+                        'මුලින්ම ණය පොතට (Credit Ledger) Customer කෙනෙක් add කරන්න.',
+                        style: TextStyle(color: Colors.red),
+                      );
+                    }
+                    return DropdownButtonFormField<String>(
+                      initialValue: _selectedCustomerId,
+                      decoration: const InputDecoration(
+                        labelText: 'Select Customer',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: customers
+                          .map(
+                            (c) => DropdownMenuItem(
+                              value: c.id,
+                              child: Text(
+                                '${c.name} (Due: ${CurrencyFormatter.format(c.creditBalance)})',
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        setState(() => _selectedCustomerId = val);
+                      },
+                    );
+                  },
+                ),
+              ],
+              const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -341,21 +487,31 @@ class _CartSheet extends ConsumerWidget {
                 height: 50,
                 child: FilledButton(
                   onPressed: () async {
-                    // 1. Cart එක clear වෙන්න කලින් බඩු ටිකේ සහ මිල ගණන් වල copy එකක් ගන්නවා
+                    if (_paymentMethod == 'credit' &&
+                        _selectedCustomerId == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('කරුණාකර Customer කෙනෙක් තෝරන්න.'),
+                        ),
+                      );
+                      return;
+                    }
+
                     final itemsToPrint = List.of(cart.items);
                     final subtotalToPrint = cart.subtotal;
                     final discountToPrint = cart.discount;
                     final totalToPrint = cart.totalAmount;
+                    final paidAmount =
+                        _paymentMethod == 'cash' ? totalToPrint : 0.0;
 
-                    // 2. බිල local SQLite DB එකේ save කරනවා
                     final billNo =
                         await ref.read(checkoutProvider.notifier).checkout(
-                              paymentMethod: 'cash',
-                              paidAmount: totalToPrint,
+                              paymentMethod: _paymentMethod,
+                              paidAmount: paidAmount,
+                              customerId: _selectedCustomerId,
                             );
 
                     if (context.mounted && billNo != null) {
-                      // 3. Receipt එක හදලා Bluetooth printer එකට යවනවා
                       final bytes = await ReceiptBuilder.buildGroceryReceipt(
                         shopName: 'My Grocery Shop',
                         shopAddress: 'Main Street, City',
@@ -365,8 +521,8 @@ class _CartSheet extends ConsumerWidget {
                         subtotal: subtotalToPrint,
                         discount: discountToPrint,
                         totalAmount: totalToPrint,
-                        paidAmount: totalToPrint,
-                        paymentMethod: 'cash',
+                        paidAmount: paidAmount,
+                        paymentMethod: _paymentMethod,
                       );
                       final printed = await PrinterService.printBytes(bytes);
 
@@ -377,13 +533,17 @@ class _CartSheet extends ConsumerWidget {
                           content: Text(
                             printed
                                 ? 'Bill Saved & Printed: $billNo'
-                                : 'Bill Saved (Printer not connected): $billNo',
+                                : 'Bill Saved: $billNo',
                           ),
                         ),
                       );
                     }
                   },
-                  child: const Text('Complete Cash Sale'),
+                  child: Text(
+                    _paymentMethod == 'cash'
+                        ? 'Complete Cash Sale'
+                        : 'Save Credit Bill (ණයට)',
+                  ),
                 ),
               ),
             ],

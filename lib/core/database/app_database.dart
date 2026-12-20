@@ -13,14 +13,19 @@ import 'tables/credit_payments_table.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [
-  Categories,
-  Products,
-  Customers,
-  Sales,
-  SaleItems,
-  CreditPayments,
-])
+import 'daos/products_dao.dart';
+
+@DriftDatabase(
+  tables: [
+    Categories,
+    Products,
+    Customers,
+    Sales,
+    SaleItems,
+    CreditPayments,
+  ],
+  daos: [ProductsDao],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 

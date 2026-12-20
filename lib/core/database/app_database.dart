@@ -10,10 +10,10 @@ import 'tables/customers_table.dart';
 import 'tables/sales_table.dart';
 import 'tables/sale_items_table.dart';
 import 'tables/credit_payments_table.dart';
+import 'daos/products_dao.dart';
+import 'daos/sales_dao.dart';
 
 part 'app_database.g.dart';
-
-import 'daos/products_dao.dart';
 
 @DriftDatabase(
   tables: [
@@ -24,7 +24,7 @@ import 'daos/products_dao.dart';
     SaleItems,
     CreditPayments,
   ],
-  daos: [ProductsDao],
+  daos: [ProductsDao, SalesDao],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());

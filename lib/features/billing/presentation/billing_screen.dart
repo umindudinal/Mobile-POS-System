@@ -13,6 +13,7 @@ import '../../settings/presentation/printer_setup_screen.dart';
 import '../../../core/database/database_provider.dart';
 import 'barcode_scanner_sheet.dart';
 import '../../credit_ledger/presentation/customers_screen.dart';
+import '../../reports/presentation/daily_report_screen.dart';
 
 class BillingScreen extends ConsumerStatefulWidget {
   const BillingScreen({super.key});
@@ -90,6 +91,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       appBar: AppBar(
         title: const Text('Grocery POS'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.bar_chart_outlined),
+            tooltip: 'Daily Report',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const DailyReportScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.menu_book_outlined),
             tooltip: 'Credit Ledger',

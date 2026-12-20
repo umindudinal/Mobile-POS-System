@@ -1,22 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/login_screen.dart';
+import 'features/auth/providers/auth_provider.dart';
 import 'features/billing/presentation/billing_screen.dart';
 import 'features/credit_ledger/presentation/customers_screen.dart';
 import 'features/products/presentation/products_screen.dart';
 import 'features/reports/presentation/daily_report_screen.dart';
 import 'features/reports/providers/reports_provider.dart';
+import 'features/settings/presentation/settings_screen.dart';
 
-class GroceryPosApp extends StatelessWidget {
+class GroceryPosApp extends ConsumerWidget {
   const GroceryPosApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(currentAuthUserProvider);
+
     return MaterialApp(
       title: 'Grocery POS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: const _MainShell(),
+      home: user != null ? const _MainShell() : const LoginScreen(),
     );
   }
 }
@@ -45,6 +50,8 @@ class _MainShellState extends ConsumerState<_MainShell> {
         return const CustomersScreen();
       case 3:
         return const DailyReportScreen();
+      case 4:
+        return const SettingsScreen();
       default:
         return const SizedBox.shrink();
     }
@@ -65,7 +72,7 @@ class _MainShellState extends ConsumerState<_MainShell> {
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
-        children: List.generate(4, _buildTab),
+        children: List.generate(5, _buildTab),
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
@@ -96,6 +103,11 @@ class _MainShellState extends ConsumerState<_MainShell> {
               icon: Icon(Icons.bar_chart_outlined),
               selectedIcon: Icon(Icons.bar_chart_rounded),
               label: 'Reports',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings_rounded),
+              label: 'Settings',
             ),
           ],
         ),

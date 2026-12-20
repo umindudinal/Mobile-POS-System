@@ -14,19 +14,45 @@ class SyncService {
 
   Future<void> syncAll() async {
     if (_isSyncing) return;
-    _isSyncing = true;
 
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) {
+      throw Exception('Sync කරන්න කලින් කරුණාකර Sign In වෙන්න.');
+    }
+
+    _isSyncing = true;
     try {
-      await _syncProducts();
-      await _syncCustomers();
-      await _syncSales();
-      await _syncSaleItems();
+      await _syncCategories(userId);
+      await _syncProducts(userId);
+      await _syncCustomers(userId);
+      await _syncSales(userId);
+      await _syncSaleItems(userId);
+      await _syncCreditPayments(userId);
     } finally {
       _isSyncing = false;
     }
   }
 
-  Future<void> _syncProducts() async {
+  Future<void> _syncCategories(String userId) async {
+    final unsynced = await (_db.select(_db.categories)
+          ..where((t) => t.isSynced.equals(false)))
+        .get();
+
+    for (final c in unsynced) {
+      await _supabase.from('categories').upsert({
+        'id': c.id,
+        'user_id': userId,
+        'name': c.name,
+        'created_at': c.createdAt.toIso8601String(),
+      });
+
+      await (_db.update(_db.categories)..where((t) => t.id.equals(c.id))).write(
+        const CategoriesCompanion(isSynced: Value(true)),
+      );
+    }
+  }
+
+  Future<void> _syncProducts(String userId) async {
     final unsynced = await (_db.select(_db.products)
           ..where((t) => t.isSynced.equals(false)))
         .get();
@@ -34,6 +60,7 @@ class SyncService {
     for (final p in unsynced) {
       await _supabase.from('products').upsert({
         'id': p.id,
+        'user_id': userId,
         'category_id': p.categoryId,
         'name': p.name,
         'barcode': p.barcode,
@@ -52,7 +79,7 @@ class SyncService {
     }
   }
 
-  Future<void> _syncCustomers() async {
+  Future<void> _syncCustomers(String userId) async {
     final unsynced = await (_db.select(_db.customers)
           ..where((t) => t.isSynced.equals(false)))
         .get();
@@ -60,6 +87,7 @@ class SyncService {
     for (final c in unsynced) {
       await _supabase.from('customers').upsert({
         'id': c.id,
+        'user_id': userId,
         'name': c.name,
         'phone': c.phone,
         'credit_balance': c.creditBalance,
@@ -72,7 +100,7 @@ class SyncService {
     }
   }
 
-  Future<void> _syncSales() async {
+  Future<void> _syncSales(String userId) async {
     final unsynced = await (_db.select(_db.sales)
           ..where((t) => t.isSynced.equals(false)))
         .get();
@@ -80,6 +108,7 @@ class SyncService {
     for (final s in unsynced) {
       await _supabase.from('sales').upsert({
         'id': s.id,
+        'user_id': userId,
         'bill_number': s.billNumber,
         'customer_id': s.customerId,
         'subtotal': s.subtotal,
@@ -97,7 +126,7 @@ class SyncService {
     }
   }
 
-  Future<void> _syncSaleItems() async {
+  Future<void> _syncSaleItems(String userId) async {
     final unsynced = await (_db.select(_db.saleItems)
           ..where((t) => t.isSynced.equals(false)))
         .get();
@@ -105,6 +134,7 @@ class SyncService {
     for (final item in unsynced) {
       await _supabase.from('sale_items').upsert({
         'id': item.id,
+        'user_id': userId,
         'sale_id': item.saleId,
         'product_id': item.productId,
         'product_name': item.productName,
@@ -116,6 +146,26 @@ class SyncService {
 
       await (_db.update(_db.saleItems)..where((t) => t.id.equals(item.id)))
           .write(const SaleItemsCompanion(isSynced: Value(true)));
+    }
+  }
+
+  Future<void> _syncCreditPayments(String userId) async {
+    final unsynced = await (_db.select(_db.creditPayments)
+          ..where((t) => t.isSynced.equals(false)))
+        .get();
+
+    for (final cp in unsynced) {
+      await _supabase.from('credit_payments').upsert({
+        'id': cp.id,
+        'user_id': userId,
+        'customer_id': cp.customerId,
+        'amount': cp.amount,
+        'note': cp.note,
+        'created_at': cp.createdAt.toIso8601String(),
+      });
+
+      await (_db.update(_db.creditPayments)..where((t) => t.id.equals(cp.id)))
+          .write(const CreditPaymentsCompanion(isSynced: Value(true)));
     }
   }
 }

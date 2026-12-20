@@ -1,0 +1,474 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/primary_button.dart';
+import '../../settings/providers/shop_settings_provider.dart';
+import '../providers/auth_provider.dart';
+
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key});
+
+  @override
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  final _confirmPasswordCtrl = TextEditingController();
+  final _shopNameCtrl = TextEditingController();
+
+  bool _isSignUp = false;
+  bool _obscurePassword = true;
+  bool _isSubmitting = false;
+  String? _errorMessage;
+  String? _infoMessage;
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    _confirmPasswordCtrl.dispose();
+    _shopNameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _isSubmitting) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+      _infoMessage = null;
+    });
+
+    try {
+      final authService = ref.read(authServiceProvider);
+      if (_isSignUp) {
+        final shopName = _shopNameCtrl.text.trim();
+        final signedInImmediately = await authService.signUp(
+          email: _emailCtrl.text.trim(),
+          password: _passwordCtrl.text,
+        );
+
+        if (shopName.isNotEmpty) {
+          final currentSettings = ref.read(shopSettingsProvider);
+          await ref
+              .read(shopSettingsProvider.notifier)
+              .save(currentSettings.copyWith(shopName: shopName));
+        }
+
+        if (mounted && !signedInImmediately) {
+          setState(() {
+            _isSignUp = false;
+            _infoMessage =
+                'Account එක හැදුණා! ඔබේ Email inbox එකේ තියෙන confirmation link එක click කරලා Sign In වෙන්න.';
+          });
+        }
+      } else {
+        await authService.signIn(
+          email: _emailCtrl.text.trim(),
+          password: _passwordCtrl.text,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = AuthService.friendlyError(e);
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text(
+          'Reset Password',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'ඔබේ Email ලිපිනය ඇතුළත් කරන්න. Password reset link එකක් එවනු ඇත.',
+                style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: resetEmailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  prefixIcon: Icon(Icons.email_outlined),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Send Link'),
+          ),
+        ],
+      ),
+    );
+
+    final email = resetEmailCtrl.text.trim();
+    resetEmailCtrl.dispose();
+
+    if (submitted == true && email.isNotEmpty) {
+      try {
+        await ref.read(authServiceProvider).sendPasswordReset(email);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: AppTheme.primaryGreen,
+              content: Text('Password reset email එක යැව්වා. Inbox බලන්න.'),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppTheme.dangerFg,
+              content: Text(AuthService.friendlyError(e)),
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Brand Hero Header
+                  Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [AppTheme.primaryDark, AppTheme.primaryGreen],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primaryGreen.withValues(alpha: 0.25),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 60,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: const Icon(
+                            Icons.storefront_rounded,
+                            color: Colors.white,
+                            size: 32,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Grocery POS',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'ආරක්ෂිත Cloud Sync සමඟ ඔබේ කඩේ POS පද්ධතිය',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // Form Card
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SegmentedButton<bool>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: false,
+                                  label: Text('Sign In'),
+                                  icon: Icon(Icons.login_rounded, size: 18),
+                                ),
+                                ButtonSegment(
+                                  value: true,
+                                  label: Text('Register'),
+                                  icon: Icon(Icons.person_add_outlined,
+                                      size: 18),
+                                ),
+                              ],
+                              selected: {_isSignUp},
+                              onSelectionChanged: (sel) {
+                                setState(() {
+                                  _isSignUp = sel.first;
+                                  _errorMessage = null;
+                                  _infoMessage = null;
+                                });
+                              },
+                            ),
+
+                            const SizedBox(height: 18),
+
+                            if (_errorMessage != null) ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.dangerBg,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.error_outline_rounded,
+                                      color: AppTheme.dangerFg,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _errorMessage!,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppTheme.dangerFg,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+
+                            if (_infoMessage != null) ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryLight,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.check_circle_outline_rounded,
+                                      color: AppTheme.primaryGreen,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _infoMessage!,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppTheme.primaryDark,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+
+                            if (_isSignUp) ...[
+                              TextFormField(
+                                controller: _shopNameCtrl,
+                                textCapitalization: TextCapitalization.words,
+                                decoration: const InputDecoration(
+                                  labelText: 'Shop Name (කඩේ නම - Optional)',
+                                  hintText: 'e.g., Perera Super Grocery',
+                                  prefixIcon: Icon(Icons.store_outlined),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+
+                            TextFormField(
+                              controller: _emailCtrl,
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.email],
+                              decoration: const InputDecoration(
+                                labelText: 'Email Address',
+                                hintText: 'shop@example.com',
+                                prefixIcon: Icon(Icons.email_outlined),
+                              ),
+                              validator: (v) {
+                                final val = v?.trim() ?? '';
+                                if (val.isEmpty || !val.contains('@')) {
+                                  return 'වලංගු Email ලිපිනයක් ඇතුළත් කරන්න';
+                                }
+                                return null;
+                              },
+                            ),
+
+                            const SizedBox(height: 12),
+
+                            TextFormField(
+                              controller: _passwordCtrl,
+                              obscureText: _obscurePassword,
+                              autofillHints: _isSignUp
+                                  ? const [AutofillHints.newPassword]
+                                  : const [AutofillHints.password],
+                              decoration: InputDecoration(
+                                labelText: 'Password',
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
+                                ),
+                              ),
+                              validator: (v) {
+                                if (v == null || v.length < 6) {
+                                  return 'Password එක අවම අකුරු 6ක් විය යුතුයි';
+                                }
+                                return null;
+                              },
+                            ),
+
+                            if (_isSignUp) ...[
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _confirmPasswordCtrl,
+                                obscureText: _obscurePassword,
+                                decoration: const InputDecoration(
+                                  labelText: 'Confirm Password',
+                                  prefixIcon: Icon(Icons.lock_reset_outlined),
+                                ),
+                                validator: (v) {
+                                  if (v != _passwordCtrl.text) {
+                                    return 'Password දෙක සමාන නෑ';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ],
+
+                            if (!_isSignUp) ...[
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : _showForgotPasswordDialog,
+                                  child: const Text('Forgot Password?'),
+                                ),
+                              ),
+                            ] else
+                              const SizedBox(height: 18),
+
+                            PrimaryButton(
+                              label: _isSignUp
+                                  ? 'Create Shop Account'
+                                  : 'Sign In to POS',
+                              icon: _isSignUp
+                                  ? Icons.person_add_rounded
+                                  : Icons.login_rounded,
+                              isLoading: _isSubmitting,
+                              onPressed: _submit,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Offline-first reassurance pill
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryLight,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: 18,
+                          color: AppTheme.primaryGreen,
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'එක පාරක් login වුණාට පස්සේ internet නැතුවත් (Offline) බිල් දාන්න පුළුවන්.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

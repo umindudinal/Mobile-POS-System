@@ -16,6 +16,8 @@ import '../../products/presentation/add_edit_product_screen.dart';
 import '../../products/providers/product_list_provider.dart';
 import '../../reports/providers/reports_provider.dart';
 import '../../settings/presentation/printer_setup_screen.dart';
+import '../../settings/presentation/settings_screen.dart';
+import '../../settings/providers/shop_settings_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/checkout_provider.dart';
 import 'barcode_scanner_sheet.dart';
@@ -155,6 +157,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final productsAsync = ref.watch(productsListProvider);
     final cart = ref.watch(cartProvider);
     final isOnline = ref.watch(isOnlineProvider);
+    final shopSettings = ref.watch(shopSettingsProvider);
 
     final cartQtyById = <String, double>{
       for (final item in cart.items) item.productId: item.qty,
@@ -178,7 +181,13 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            const Text('Grocery POS'),
+            Expanded(
+              child: Text(
+                shopSettings.shopName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         actions: [
@@ -244,6 +253,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const PrinterSetupScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Shop Settings',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
               );
             },
           ),
@@ -855,19 +874,25 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
       if (mounted && billNo != null) {
         ref.invalidate(dailyReportProvider);
 
-        final bytes = await ReceiptBuilder.buildGroceryReceipt(
-          shopName: 'My Grocery Shop',
-          shopAddress: 'Main Street, City',
-          shopPhone: '077 123 4567',
-          billNumber: billNo,
-          items: itemsToPrint,
-          subtotal: subtotalToPrint,
-          discount: discountToPrint,
-          totalAmount: totalToPrint,
-          paidAmount: paidAmount,
-          paymentMethod: _paymentMethod,
-        );
-        final printed = await PrinterService.printBytes(bytes);
+        final shopSettings = ref.read(shopSettingsProvider);
+        bool printed = false;
+        if (shopSettings.autoPrintReceipt) {
+          final bytes = await ReceiptBuilder.buildGroceryReceipt(
+            shopName: shopSettings.shopName,
+            shopAddress: shopSettings.shopAddress,
+            shopPhone: shopSettings.shopPhone,
+            billNumber: billNo,
+            items: itemsToPrint,
+            subtotal: subtotalToPrint,
+            discount: discountToPrint,
+            totalAmount: totalToPrint,
+            paidAmount: paidAmount,
+            paymentMethod: _paymentMethod,
+            footerMessage: shopSettings.receiptFooter,
+            paperSize: shopSettings.paperSize,
+          );
+          printed = await PrinterService.printBytes(bytes);
+        }
 
         if (!mounted) return;
         Navigator.pop(context);

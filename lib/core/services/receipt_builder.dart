@@ -14,6 +14,7 @@ class ReceiptBuilder {
     required double totalAmount,
     required double paidAmount,
     required String paymentMethod,
+    String footerMessage = 'Thank you! Come again.',
     PaperSize paperSize = PaperSize.mm58,
   }) async {
     final profile = await CapabilityProfile.load();
@@ -150,10 +151,12 @@ class ReceiptBuilder {
     }
 
     bytes += generator.feed(1);
-    bytes += generator.text(
-      'Thank you! Come again.',
-      styles: const PosStyles(align: PosAlign.center, bold: true),
-    );
+    if (footerMessage.trim().isNotEmpty) {
+      bytes += generator.text(
+        footerMessage.trim(),
+        styles: const PosStyles(align: PosAlign.center, bold: true),
+      );
+    }
     bytes += generator.feed(2);
     bytes += generator.cut();
 

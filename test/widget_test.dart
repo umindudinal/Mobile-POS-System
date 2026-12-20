@@ -3,17 +3,44 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_system/app.dart';
 import 'package:pos_system/core/network/connectivity_provider.dart';
+import 'package:pos_system/features/auth/providers/auth_provider.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
 import 'package:pos_system/features/products/providers/product_list_provider.dart';
 import 'package:pos_system/features/reports/providers/reports_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('POS App loads with bottom navigation and Billing UI', (
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('Shows LoginScreen when user is signed out', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          currentAuthUserProvider.overrideWithValue(null),
+        ],
+        child: const GroceryPosApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Grocery POS'), findsOneWidget);
+    expect(find.text('Sign In to POS'), findsOneWidget);
+    expect(find.text('Register'), findsOneWidget);
+  });
+
+  testWidgets('POS App loads with bottom navigation and Shop Settings', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentAuthUserProvider.overrideWithValue(
+            const AuthUserInfo(id: 'user-1', email: 'owner@grocery.lk'),
+          ),
           productsListProvider.overrideWith((ref) => Stream.value(const [])),
           customersListProvider.overrideWith((ref) => Stream.value(const [])),
           isOnlineProvider.overrideWithValue(true),
@@ -34,10 +61,24 @@ void main() {
 
     expect(find.byType(MaterialApp), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Grocery POS'), findsOneWidget);
+    expect(find.text('My Grocery Shop'), findsOneWidget);
     expect(find.text('Billing'), findsOneWidget);
     expect(find.text('Products'), findsOneWidget);
     expect(find.text('ණය පොත'), findsOneWidget);
     expect(find.text('Reports'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+
+    // Switch to Settings tab via Bottom Navigation Bar
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Shop Settings (කඩේ විස්තර)'), findsOneWidget);
+    expect(find.text('owner@grocery.lk'), findsOneWidget);
+    expect(find.text('Sign Out'), findsOneWidget);
+    expect(find.text('Shop Information'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.text('Live Receipt Preview'), findsOneWidget);
   });
 }

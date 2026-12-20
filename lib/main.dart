@@ -8,7 +8,7 @@ Future<void> main() async {
 
   await Supabase.initialize(
     url: 'https://ruqrwmcaynaghbdhdqaw.supabase.co',
-    anonKey: 'sb_publishable_Epyx2P4iZumHqutcDzBZew_6ymcUgUx',
+    publishableKey: 'sb_publishable_Epyx2P4iZumHqutcDzBZew_6ymcUgUx',
   );
 
   runApp(

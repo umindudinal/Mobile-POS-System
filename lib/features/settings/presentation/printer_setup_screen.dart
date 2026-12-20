@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import '../../../core/services/printer_service.dart';
 import '../../../core/services/receipt_builder.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../billing/providers/cart_provider.dart';
+import '../providers/shop_settings_provider.dart';
 
-class PrinterSetupScreen extends StatefulWidget {
+class PrinterSetupScreen extends ConsumerStatefulWidget {
   const PrinterSetupScreen({super.key});
 
   @override
-  State<PrinterSetupScreen> createState() => _PrinterSetupScreenState();
+  ConsumerState<PrinterSetupScreen> createState() => _PrinterSetupScreenState();
 }
 
-class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
+class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
   List<BluetoothInfo> _devices = [];
   bool _isLoading = false;
   bool _isTestingPrint = false;
@@ -98,10 +100,11 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
     setState(() => _isTestingPrint = true);
 
     try {
+      final shopSettings = ref.read(shopSettingsProvider);
       final bytes = await ReceiptBuilder.buildGroceryReceipt(
-        shopName: 'My Grocery Shop',
-        shopAddress: 'Main Street, City',
-        shopPhone: '077 123 4567',
+        shopName: shopSettings.shopName,
+        shopAddress: shopSettings.shopAddress,
+        shopPhone: shopSettings.shopPhone,
         billNumber: 'TEST-001',
         items: const [
           CartItem(
@@ -118,6 +121,8 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
         totalAmount: 220.0,
         paidAmount: 250.0,
         paymentMethod: 'cash',
+        footerMessage: shopSettings.receiptFooter,
+        paperSize: shopSettings.paperSize,
       );
       final printed = await PrinterService.printBytes(bytes);
       if (mounted) {
@@ -140,6 +145,7 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final shopSettings = ref.watch(shopSettingsProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bluetooth Printer'),
@@ -230,7 +236,7 @@ class _PrinterSetupScreenState extends State<PrinterSetupScreen> {
                                       ? 'කරුණාකර phone එකේ Bluetooth ON කරලා Refresh ඔබන්න.'
                                       : _isConnected
                                           ? (_connectedName ??
-                                              'Ready to print 58mm receipts')
+                                              'Ready to print ${shopSettings.paperWidthMm}mm receipts')
                                           : 'පහත Paired list එකෙන් ඔබේ thermal printer එක තෝරන්න.',
                                   style: const TextStyle(
                                     fontSize: 12.5,

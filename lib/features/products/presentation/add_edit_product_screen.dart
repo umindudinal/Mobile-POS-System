@@ -179,8 +179,12 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 TextFormField(
                   controller: _barcodeCtrl,
                   decoration: InputDecoration(
-                    labelText: 'Barcode (Optional)',
-                    hintText: 'Scan or type barcode',
+                    labelText: _selectedUnit == 'pcs'
+                        ? 'Barcode (Optional)'
+                        : 'Barcode / Scale PLU Code (Optional)',
+                    hintText: _selectedUnit == 'pcs'
+                        ? 'Scan or type barcode'
+                        : 'e.g., 00101 (Scale PLU) or scan barcode',
                     prefixIcon: const Icon(Icons.qr_code_2_rounded),
                     suffixIcon: IconButton(
                       icon: const Icon(

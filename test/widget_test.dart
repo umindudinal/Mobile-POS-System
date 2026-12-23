@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_system/app.dart';
 import 'package:pos_system/core/network/connectivity_provider.dart';
 import 'package:pos_system/core/services/sync_service.dart';
+import 'package:pos_system/core/utils/scale_barcode_parser.dart';
 import 'package:pos_system/features/auth/providers/auth_provider.dart';
+import 'package:pos_system/features/billing/presentation/widgets/weight_input_dialog.dart';
 import 'package:pos_system/features/billing/providers/cart_provider.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
 import 'package:pos_system/features/products/providers/product_list_provider.dart';
@@ -72,10 +74,9 @@ void main() {
     expect(find.text('Products'), findsOneWidget);
     expect(find.text('ණය පොත'), findsOneWidget);
     expect(find.text('Reports'), findsOneWidget);
-    expect(find.text('Settings'), findsOneWidget);
 
-    // Switch to Settings tab via Bottom Navigation Bar
-    await tester.tap(find.text('Settings'));
+    // Open Shop Settings via top AppBar gear icon
+    await tester.tap(find.byTooltip('Shop Settings'));
     await tester.pumpAndSettle();
 
     expect(find.text('Shop Settings (කඩේ විස්තර)'), findsOneWidget);
@@ -149,5 +150,71 @@ void main() {
     );
     expect(notifier.updateQty('p1', 3), isFalse);
     expect(notifier.state.qtyForProduct('p1'), 2);
+  });
+
+  test('ScaleBarcodeParser decodes valid EAN-13 weight barcodes', () {
+    const payload12 = '200010100750';
+    final check = ScaleBarcodeParser.computeEan13CheckDigit(payload12);
+    final validCode = '$payload12$check';
+
+    final parsed = ScaleBarcodeParser.parse(validCode);
+    expect(parsed, isNotNull);
+    expect(parsed!.prefix, '20');
+    expect(parsed.pluCode, '00101');
+    expect(parsed.pluCodeTrimmed, '101');
+    expect(parsed.grams, 750);
+    expect(parsed.quantityForUnit('kg'), closeTo(0.75, 1e-6));
+    expect(parsed.quantityForUnit('g'), closeTo(750.0, 1e-6));
+
+    // Rejects wrong check digit and non-scale barcodes
+    final wrongCheck = (check + 1) % 10;
+    expect(ScaleBarcodeParser.parse('$payload12$wrongCheck'), isNull);
+    expect(ScaleBarcodeParser.parse('479100000101'), isNull);
+  });
+
+  testWidgets('WeightInputDialog By Amount (Rs.) calculates weight accurately',
+      (WidgetTester tester) async {
+    double? returnedQty;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                returnedQty = await showDialog<double>(
+                  context: context,
+                  builder: (_) => const WeightInputDialog(
+                    productName: 'White Sugar',
+                    unit: 'kg',
+                    unitPrice: 200,
+                    maxQty: 1.0,
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    // Switch to Amount (Rs.) mode
+    await tester.tap(find.text('මුදල (Rs.)'));
+    await tester.pumpAndSettle();
+
+    // Tap Rs. 100 quick chip -> 100 / 200 = 0.5 kg
+    await tester.tap(find.text('Rs. 100'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0.5 kg'), findsOneWidget);
+
+    await tester.tap(find.text('Add to Cart'));
+    await tester.pumpAndSettle();
+
+    expect(returnedQty, closeTo(0.5, 1e-6));
   });
 }

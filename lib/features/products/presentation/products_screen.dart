@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/database/database_provider.dart';
+import '../../../core/database/sample_products_seeder.dart';
+import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../billing/presentation/barcode_scanner_sheet.dart';
+import '../../reports/providers/reports_provider.dart';
 import '../providers/product_list_provider.dart';
 import 'add_edit_product_screen.dart';
 
@@ -21,11 +25,46 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   final _searchCtrl = TextEditingController();
   String _searchQuery = '';
   _StockFilter _filter = _StockFilter.all;
+  bool _isSeeding = false;
 
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadSampleProducts() async {
+    if (_isSeeding) return;
+    setState(() => _isSeeding = true);
+    try {
+      final db = ref.read(appDatabaseProvider);
+      final count = await SampleProductsSeeder.seed(db);
+      ref.invalidate(dailyReportProvider);
+      ref.invalidate(syncStatusProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.primaryGreen,
+            content: Text(
+              count > 0
+                  ? 'Sample භාණ්ඩ $count ක් Store එකට add කළා!'
+                  : 'සියලුම Sample භාණ්ඩ දැනටමත් Store එකේ තියෙනවා.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.dangerFg,
+            content: Text('Sample products add කරන්න බැරි වුණා: $e'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSeeding = false);
+    }
   }
 
   Future<void> _scanToSearch() async {
@@ -55,6 +94,22 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Products (භාණ්ඩ)'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: TextButton.icon(
+              onPressed: _isSeeding ? null : _loadSampleProducts,
+              icon: _isSeeding
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.auto_awesome_outlined, size: 18),
+              label: const Text('Sample Items'),
+            ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'products_fab',

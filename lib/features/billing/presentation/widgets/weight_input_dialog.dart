@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 
+enum _WeightDialogMode { weight, amount }
+
 class WeightInputDialog extends StatefulWidget {
   final String productName;
   final String unit;
@@ -23,9 +25,12 @@ class WeightInputDialog extends StatefulWidget {
 }
 
 class _WeightInputDialogState extends State<WeightInputDialog> {
-  late final TextEditingController _qtyCtrl;
+  late final TextEditingController _inputCtrl;
+  _WeightDialogMode _mode = _WeightDialogMode.weight;
 
-  List<double> get _presets {
+  static const _amountPresets = [50.0, 100.0, 200.0, 250.0, 500.0, 1000.0];
+
+  List<double> get _weightPresets {
     switch (widget.unit.toLowerCase()) {
       case 'g':
         return const [100, 250, 500, 750, 1000];
@@ -42,6 +47,28 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
     return double.parse(v.toStringAsFixed(3)).toString();
   }
 
+  String _formatAmount(double v) {
+    if (v == v.roundToDouble()) return v.toStringAsFixed(0);
+    return v.toStringAsFixed(2);
+  }
+
+  double get _currentQty {
+    final entered = double.tryParse(_inputCtrl.text.trim()) ?? 0.0;
+    if (entered <= 0) return 0.0;
+    if (_mode == _WeightDialogMode.weight) {
+      return entered;
+    }
+    if (widget.unitPrice <= 0) return 0.0;
+    return entered / widget.unitPrice;
+  }
+
+  double get _currentTotal {
+    if (_mode == _WeightDialogMode.amount) {
+      return double.tryParse(_inputCtrl.text.trim()) ?? 0.0;
+    }
+    return _currentQty * widget.unitPrice;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -50,33 +77,57 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
     if (widget.maxQty != null && defaultQty > widget.maxQty!) {
       defaultQty = widget.maxQty!;
     }
-    _qtyCtrl = TextEditingController(
+    _inputCtrl = TextEditingController(
       text: defaultQty > 0 ? _formatQty(defaultQty) : '',
     );
   }
 
   @override
   void dispose() {
-    _qtyCtrl.dispose();
+    _inputCtrl.dispose();
     super.dispose();
   }
 
-  void _setPreset(double val) {
+  void _setMode(_WeightDialogMode nextMode) {
+    if (nextMode == _mode) return;
+    final prevQty = _currentQty;
     setState(() {
-      _qtyCtrl.text = _formatQty(val);
-      _qtyCtrl.selection = TextSelection.fromPosition(
-        TextPosition(offset: _qtyCtrl.text.length),
+      _mode = nextMode;
+      if (prevQty > 0) {
+        if (nextMode == _WeightDialogMode.amount) {
+          final rs = prevQty * widget.unitPrice;
+          _inputCtrl.text = _formatAmount(rs);
+        } else {
+          _inputCtrl.text = _formatQty(prevQty);
+        }
+      } else {
+        _inputCtrl.clear();
+      }
+      _inputCtrl.selection = TextSelection.fromPosition(
+        TextPosition(offset: _inputCtrl.text.length),
+      );
+    });
+  }
+
+  void _setValue(String text) {
+    setState(() {
+      _inputCtrl.text = text;
+      _inputCtrl.selection = TextSelection.fromPosition(
+        TextPosition(offset: _inputCtrl.text.length),
       );
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final qty = double.tryParse(_qtyCtrl.text.trim()) ?? 0.0;
-    final total = qty * widget.unitPrice;
+    final qty = _currentQty;
+    final total = _currentTotal;
     final maxQty = widget.maxQty;
+    final maxAmount =
+        (maxQty != null && widget.unitPrice > 0) ? maxQty * widget.unitPrice : null;
     final exceedsStock = maxQty != null && qty > maxQty + 1e-9;
     final canSubmit = qty > 0 && !exceedsStock;
+    final isAmountMode = _mode == _WeightDialogMode.amount;
 
     return AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
@@ -140,9 +191,31 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 8),
+            if (widget.unitPrice > 0) ...[
+              const SizedBox(height: 4),
+              SegmentedButton<_WeightDialogMode>(
+                segments: [
+                  ButtonSegment(
+                    value: _WeightDialogMode.weight,
+                    label: Text('බර (${widget.unit})'),
+                    icon: const Icon(Icons.scale_rounded, size: 16),
+                  ),
+                  const ButtonSegment(
+                    value: _WeightDialogMode.amount,
+                    label: Text('මුදල (Rs.)'),
+                    icon: Icon(Icons.payments_outlined, size: 16),
+                  ),
+                ],
+                selected: {_mode},
+                showSelectedIcon: false,
+                onSelectionChanged: (sel) => _setMode(sel.first),
+              ),
+              const SizedBox(height: 12),
+            ] else
+              const SizedBox(height: 8),
+
             TextField(
-              controller: _qtyCtrl,
+              controller: _inputCtrl,
               autofocus: true,
               textAlign: TextAlign.center,
               style: const TextStyle(
@@ -153,20 +226,26 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
-                labelText: 'Quantity (${widget.unit})',
-                suffixText: widget.unit,
+                labelText: isAmountMode
+                    ? 'Amount (රුපියල් ගාණ)'
+                    : 'Quantity (${widget.unit})',
+                prefixText: isAmountMode ? 'Rs. ' : null,
+                suffixText: isAmountMode ? null : widget.unit,
+                errorMaxLines: 2,
                 errorText: exceedsStock
-                    ? 'Stock එකේ ඇත්තේ ${_formatQty(maxQty)} ${widget.unit} පමණයි'
+                    ? (isAmountMode && maxAmount != null
+                        ? 'Stock ඇත්තේ ${_formatQty(maxQty)} ${widget.unit} (උපරිම ${CurrencyFormatter.format(maxAmount)}) පමණයි'
+                        : 'Stock එකේ ඇත්තේ ${_formatQty(maxQty)} ${widget.unit} පමණයි')
                     : null,
                 suffixStyle: const TextStyle(
                   fontWeight: FontWeight.w700,
                   color: AppTheme.textSecondary,
                 ),
-                suffixIcon: _qtyCtrl.text.isNotEmpty
+                suffixIcon: _inputCtrl.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.close, size: 18),
                         onPressed: () {
-                          _qtyCtrl.clear();
+                          _inputCtrl.clear();
                           setState(() {});
                         },
                       )
@@ -175,9 +254,9 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Quick Select',
-              style: TextStyle(
+            Text(
+              isAmountMode ? 'Quick Amount (Rs.)' : 'Quick Select',
+              style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textSecondary,
@@ -187,34 +266,72 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
             Wrap(
               spacing: 8,
               runSpacing: 6,
-              children: [
-                ..._presets.map((val) {
-                  final disabled = maxQty != null && val > maxQty + 1e-9;
-                  final isSelected = !disabled && (qty - val).abs() < 0.0001;
-                  return ChoiceChip(
-                    label: Text('${_formatQty(val)} ${widget.unit}'),
-                    selected: isSelected,
-                    onSelected: disabled ? null : (_) => _setPreset(val),
-                    showCheckmark: false,
-                    visualDensity: VisualDensity.compact,
-                    selectedColor: AppTheme.primaryGreen,
-                    labelStyle: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: disabled
-                          ? Colors.grey.shade400
-                          : isSelected
-                              ? Colors.white
-                              : AppTheme.textPrimary,
-                    ),
-                  );
-                }),
-                if (maxQty != null && maxQty > 0)
-                  ActionChip(
-                    label: Text('Max (${_formatQty(maxQty)})'),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _setPreset(maxQty),
-                  ),
-              ],
+              children: isAmountMode
+                  ? [
+                      ..._amountPresets.map((rs) {
+                        final neededQty =
+                            widget.unitPrice > 0 ? rs / widget.unitPrice : 0.0;
+                        final disabled =
+                            maxQty != null && neededQty > maxQty + 1e-9;
+                        final isSelected =
+                            !disabled && (total - rs).abs() < 0.01;
+                        return ChoiceChip(
+                          label: Text('Rs. ${_formatAmount(rs)}'),
+                          selected: isSelected,
+                          onSelected: disabled
+                              ? null
+                              : (_) => _setValue(_formatAmount(rs)),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          selectedColor: AppTheme.primaryGreen,
+                          labelStyle: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: disabled
+                                ? Colors.grey.shade400
+                                : isSelected
+                                    ? Colors.white
+                                    : AppTheme.textPrimary,
+                          ),
+                        );
+                      }),
+                      if (maxAmount != null && maxAmount > 0)
+                        ActionChip(
+                          label: Text('Max (${_formatAmount(maxAmount)})'),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _setValue(_formatAmount(maxAmount)),
+                        ),
+                    ]
+                  : [
+                      ..._weightPresets.map((val) {
+                        final disabled = maxQty != null && val > maxQty + 1e-9;
+                        final isSelected =
+                            !disabled && (qty - val).abs() < 0.0001;
+                        return ChoiceChip(
+                          label: Text('${_formatQty(val)} ${widget.unit}'),
+                          selected: isSelected,
+                          onSelected: disabled
+                              ? null
+                              : (_) => _setValue(_formatQty(val)),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          selectedColor: AppTheme.primaryGreen,
+                          labelStyle: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: disabled
+                                ? Colors.grey.shade400
+                                : isSelected
+                                    ? Colors.white
+                                    : AppTheme.textPrimary,
+                          ),
+                        );
+                      }),
+                      if (maxQty != null && maxQty > 0)
+                        ActionChip(
+                          label: Text('Max (${_formatQty(maxQty)})'),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _setValue(_formatQty(maxQty)),
+                        ),
+                    ],
             ),
             const SizedBox(height: 14),
             Container(
@@ -229,34 +346,69 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
                       .withValues(alpha: 0.25),
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Column(
                 children: [
-                  Text(
-                    'Line Total',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: exceedsStock
-                          ? AppTheme.dangerFg
-                          : AppTheme.textSecondary,
+                  if (isAmountMode) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Calculated Weight',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: exceedsStock
+                                ? AppTheme.dangerFg
+                                : AppTheme.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          '${_formatQty(qty)} ${widget.unit}',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: exceedsStock
+                                ? AppTheme.dangerFg
+                                : AppTheme.primaryDark,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        CurrencyFormatter.format(total),
+                    const SizedBox(height: 6),
+                  ],
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Line Total',
                         style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                           color: exceedsStock
                               ? AppTheme.dangerFg
-                              : AppTheme.primaryDark,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                              : AppTheme.textSecondary,
                         ),
                       ),
-                    ),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            CurrencyFormatter.format(total),
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: exceedsStock
+                                  ? AppTheme.dangerFg
+                                  : AppTheme.primaryDark,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

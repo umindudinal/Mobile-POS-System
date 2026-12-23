@@ -56,32 +56,37 @@ class _BarcodeScannerSheetState extends State<BarcodeScannerSheet> {
                 Icon(
                   Icons.qr_code_scanner_rounded,
                   color: Color(0xFF4ADE80),
-                  size: 22,
+                  size: 20,
                 ),
-                SizedBox(width: 10),
-                Text(
-                  'Scan Barcode',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Scan Barcode',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
             ),
             actions: [
-              IconButton(
-                icon: Icon(
-                  Icons.flip_rounded,
-                  color: _flipHorizontal
-                      ? const Color(0xFF4ADE80)
-                      : Colors.white70,
+              if (kIsWeb)
+                IconButton(
+                  icon: Icon(
+                    Icons.flip_rounded,
+                    color: _flipHorizontal
+                        ? const Color(0xFF4ADE80)
+                        : Colors.white70,
+                  ),
+                  tooltip: 'Flip Camera View',
+                  onPressed: () {
+                    setState(() => _flipHorizontal = !_flipHorizontal);
+                  },
                 ),
-                tooltip: 'Flip Camera View',
-                onPressed: () {
-                  setState(() => _flipHorizontal = !_flipHorizontal);
-                },
-              ),
               if (!kIsWeb)
                 IconButton(
                   icon: Icon(

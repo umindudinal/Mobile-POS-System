@@ -8,6 +8,9 @@ class EmptyState extends StatelessWidget {
   final String? actionLabel;
   final IconData? actionIcon;
   final VoidCallback? onAction;
+  final String? secondaryActionLabel;
+  final IconData? secondaryActionIcon;
+  final VoidCallback? onSecondaryAction;
 
   const EmptyState({
     super.key,
@@ -17,6 +20,9 @@ class EmptyState extends StatelessWidget {
     this.actionLabel,
     this.actionIcon,
     this.onAction,
+    this.secondaryActionLabel,
+    this.secondaryActionIcon,
+    this.onSecondaryAction,
   });
 
   @override
@@ -66,6 +72,14 @@ class EmptyState extends StatelessWidget {
                 onPressed: onAction,
                 icon: Icon(actionIcon ?? Icons.add),
                 label: Text(actionLabel!),
+              ),
+            ],
+            if (secondaryActionLabel != null && onSecondaryAction != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: onSecondaryAction,
+                icon: Icon(secondaryActionIcon ?? Icons.auto_awesome_outlined),
+                label: Text(secondaryActionLabel!),
               ),
             ],
           ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/database/sample_products_seeder.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/services/printer_service.dart';
 import '../../../core/services/receipt_builder.dart';
@@ -10,6 +11,7 @@ import '../../../core/services/sync_service.dart';
 import '../../../core/services/web_receipt_printer.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/scale_barcode_parser.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/offline_banner.dart';
 import '../../credit_ledger/presentation/customers_screen.dart';
@@ -39,11 +41,46 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   String _searchQuery = '';
   _BillingFilter _filter = _BillingFilter.all;
   bool _isSyncing = false;
+  bool _isSeeding = false;
 
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadSampleProducts() async {
+    if (_isSeeding) return;
+    setState(() => _isSeeding = true);
+    try {
+      final db = ref.read(appDatabaseProvider);
+      final count = await SampleProductsSeeder.seed(db);
+      ref.invalidate(dailyReportProvider);
+      ref.invalidate(syncStatusProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.primaryGreen,
+            content: Text(
+              count > 0
+                  ? 'Sample භාණ්ඩ $count ක් Store එකට add කළා!'
+                  : 'සියලුම Sample භාණ්ඩ දැනටමත් Store එකේ තියෙනවා.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.dangerFg,
+            content: Text('Sample products add කරන්න බැරි වුණා: $e'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSeeding = false);
+    }
   }
 
   Future<void> _syncNow() async {
@@ -90,12 +127,55 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     );
 
     if (code == null || code.isEmpty) return;
+    await _handleScannedBarcode(code);
+  }
+
+  /// Resolves either a standard product barcode or an EAN-13 weight-embedded
+  /// weighing scale barcode (`[20-29][5-digit PLU][5-digit grams][check]`).
+  Future<bool> _handleScannedBarcode(
+    String rawCode, {
+    bool showNotFoundMessage = true,
+  }) async {
+    final code = rawCode.trim();
+    if (code.isEmpty) return false;
 
     final db = ref.read(appDatabaseProvider);
-    final product = await db.productsDao.getByBarcode(code);
 
-    if (!mounted) return;
-    if (product == null) {
+    // 1. Try exact barcode / PLU match first
+    final exactProduct = await db.productsDao.getByBarcode(code);
+    if (!mounted) return false;
+    if (exactProduct != null) {
+      await _onProductTap(exactProduct);
+      return true;
+    }
+
+    // 2. Try Supermarket Scale Weight-Embedded EAN-13 barcode (prefix 20-29)
+    final scale = ScaleBarcodeParser.parse(code);
+    if (scale != null) {
+      Product? matched = await db.productsDao.getByBarcode(scale.pluCode);
+      matched ??= await db.productsDao.getByBarcode(scale.pluCodeTrimmed);
+
+      if (!mounted) return false;
+      if (matched != null) {
+        final decodedQty = scale.quantityForUnit(matched.unit);
+        _addProductDirectWithQty(matched, decodedQty);
+        return true;
+      }
+
+      if (showNotFoundMessage) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.warningFg,
+            content: Text(
+              'Scale PLU ${scale.pluCode} (${scale.grams}g) සඳහා භාණ්ඩයක් හමුවුණේ නෑ.',
+            ),
+          ),
+        );
+      }
+      return false;
+    }
+
+    if (showNotFoundMessage) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Barcode එකට ගැලපෙන භාණ්ඩයක් නෑ: $code'),
@@ -111,10 +191,52 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           ),
         ),
       );
+    }
+    return false;
+  }
+
+  void _addProductDirectWithQty(Product product, double qty) {
+    if (product.stockQty <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.dangerFg,
+          content: Text('${product.name} stock ඉවරයි (Out of Stock)!'),
+        ),
+      );
       return;
     }
 
-    await _onProductTap(product);
+    final added = ref.read(cartProvider.notifier).addItem(
+          productId: product.id,
+          name: product.name,
+          unit: product.unit,
+          unitPrice: product.sellingPrice,
+          costPrice: product.costPrice,
+          maxStock: product.stockQty,
+          qty: qty,
+        );
+
+    if (!added) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.warningFg,
+          content: Text(
+            '${product.name} උපරිම stock (${_formatQty(product.stockQty, product.unit)} ${product.unit}) ඉක්මවිය නොහැක.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppTheme.primaryGreen,
+        duration: const Duration(seconds: 2),
+        content: Text(
+          'Added: ${product.name} (${_formatQty(qty, product.unit)} ${product.unit}) • ${CurrencyFormatter.format(qty * product.sellingPrice)}',
+        ),
+      ),
+    );
   }
 
   Future<void> _onProductTap(Product product) async {
@@ -191,12 +313,66 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     }
   }
 
-  void _showCartSheet() {
-    showModalBottomSheet(
+  Future<void> _showCartSheet() async {
+    final completed = await showModalBottomSheet<_CompletedBillData>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => const _CartSheet(),
+    );
+
+    if (completed == null || !mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _BillCompletedDialog(
+        shopSettings: completed.shopSettings,
+        billNumber: completed.billNumber,
+        createdAt: completed.createdAt,
+        items: completed.items,
+        subtotal: completed.subtotal,
+        discount: completed.discount,
+        totalAmount: completed.totalAmount,
+        paidAmount: completed.paidAmount,
+        paymentMethod: completed.paymentMethod,
+        customerName: completed.customerName,
+        printed: completed.printed,
+        onPrint: () async {
+          if (PrinterService.isSupported) {
+            final bytes = await ReceiptBuilder.buildGroceryReceipt(
+              shopName: completed.shopSettings.shopName,
+              shopAddress: completed.shopSettings.shopAddress,
+              shopPhone: completed.shopSettings.shopPhone,
+              billNumber: completed.billNumber,
+              items: completed.items,
+              subtotal: completed.subtotal,
+              discount: completed.discount,
+              totalAmount: completed.totalAmount,
+              paidAmount: completed.paidAmount,
+              paymentMethod: completed.paymentMethod,
+              footerMessage: completed.shopSettings.receiptFooter,
+              paperSize: completed.shopSettings.paperSize,
+            );
+            return PrinterService.printBytes(bytes);
+          }
+          return printReceiptInBrowser(
+            shopName: completed.shopSettings.shopName,
+            shopAddress: completed.shopSettings.shopAddress,
+            shopPhone: completed.shopSettings.shopPhone,
+            billNumber: completed.billNumber,
+            createdAt: completed.createdAt,
+            items: completed.items,
+            subtotal: completed.subtotal,
+            discount: completed.discount,
+            totalAmount: completed.totalAmount,
+            paidAmount: completed.paidAmount,
+            paymentMethod: completed.paymentMethod,
+            footerMessage: completed.shopSettings.receiptFooter,
+            paperWidthMm: completed.shopSettings.paperWidthMm,
+            customerName: completed.customerName,
+          );
+        },
+      ),
     );
   }
 
@@ -321,6 +497,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'Shop Settings',
             onPressed: () {
+              ref.invalidate(syncStatusProvider);
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const SettingsScreen()),
@@ -361,6 +538,18 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                         onChanged: (val) => setState(
                           () => _searchQuery = val.trim().toLowerCase(),
                         ),
+                        onSubmitted: (val) async {
+                          final trimmed = val.trim();
+                          if (trimmed.isEmpty) return;
+                          final handled = await _handleScannedBarcode(
+                            trimmed,
+                            showNotFoundMessage: false,
+                          );
+                          if (handled && mounted) {
+                            _searchCtrl.clear();
+                            setState(() => _searchQuery = '');
+                          }
+                        },
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -468,6 +657,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                         ),
                       );
                     },
+                    secondaryActionLabel: _isSeeding
+                        ? 'Loading Sample Items...'
+                        : 'Load 16 Sample Products',
+                    secondaryActionIcon: Icons.auto_awesome_outlined,
+                    onSecondaryAction: _isSeeding ? null : _loadSampleProducts,
                   );
                 }
 
@@ -945,13 +1139,26 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
             customerId: _selectedCustomerId,
           );
 
-      if (mounted && billNo != null) {
-        ref.invalidate(dailyReportProvider);
-        ref.invalidate(syncStatusProvider);
+      if (!mounted) return;
 
-        final shopSettings = ref.read(shopSettingsProvider);
-        bool printed = false;
-        if (shopSettings.autoPrintReceipt) {
+      if (billNo == null) {
+        final err = ref.read(checkoutProvider).error;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.dangerFg,
+            content: Text('බිල් save කරන්න බැරි වුණා: ${err ?? 'Unknown error'}'),
+          ),
+        );
+        return;
+      }
+
+      ref.invalidate(dailyReportProvider);
+      ref.invalidate(syncStatusProvider);
+
+      final shopSettings = ref.read(shopSettingsProvider);
+      bool printed = false;
+      if (PrinterService.isSupported && shopSettings.autoPrintReceipt) {
+        try {
           final bytes = await ReceiptBuilder.buildGroceryReceipt(
             shopName: shopSettings.shopName,
             shopAddress: shopSettings.shopAddress,
@@ -967,73 +1174,47 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
             paperSize: shopSettings.paperSize,
           );
           printed = await PrinterService.printBytes(bytes);
+        } catch (_) {
+          printed = false;
         }
+      }
 
-        if (!mounted) return;
-        String? selectedCustomerName;
-        if (_selectedCustomerId != null) {
-          final customers = ref.read(customersListProvider).asData?.value;
-          if (customers != null) {
-            for (final c in customers) {
-              if (c.id == _selectedCustomerId) {
-                selectedCustomerName = c.name;
-                break;
-              }
+      if (!mounted) return;
+      String? selectedCustomerName;
+      if (_selectedCustomerId != null) {
+        final customers = ref.read(customersListProvider).asData?.value;
+        if (customers != null) {
+          for (final c in customers) {
+            if (c.id == _selectedCustomerId) {
+              selectedCustomerName = c.name;
+              break;
             }
           }
         }
-        final billCreatedAt = DateTime.now();
-        final navigator = Navigator.of(context);
-        navigator.pop();
-        await showDialog<void>(
-          context: navigator.context,
-          builder: (_) => _BillCompletedDialog(
-            shopSettings: shopSettings,
-            billNumber: billNo,
-            createdAt: billCreatedAt,
-            items: itemsToPrint,
-            subtotal: subtotalToPrint,
-            discount: discountToPrint,
-            totalAmount: totalToPrint,
-            paidAmount: paidAmount,
-            paymentMethod: _paymentMethod,
-            customerName: selectedCustomerName,
-            printed: printed,
-            onPrint: () async {
-              if (PrinterService.isSupported) {
-                final bytes = await ReceiptBuilder.buildGroceryReceipt(
-                  shopName: shopSettings.shopName,
-                  shopAddress: shopSettings.shopAddress,
-                  shopPhone: shopSettings.shopPhone,
-                  billNumber: billNo,
-                  items: itemsToPrint,
-                  subtotal: subtotalToPrint,
-                  discount: discountToPrint,
-                  totalAmount: totalToPrint,
-                  paidAmount: paidAmount,
-                  paymentMethod: _paymentMethod,
-                  footerMessage: shopSettings.receiptFooter,
-                  paperSize: shopSettings.paperSize,
-                );
-                return PrinterService.printBytes(bytes);
-              }
-              return printReceiptInBrowser(
-                shopName: shopSettings.shopName,
-                shopAddress: shopSettings.shopAddress,
-                shopPhone: shopSettings.shopPhone,
-                billNumber: billNo,
-                createdAt: billCreatedAt,
-                items: itemsToPrint,
-                subtotal: subtotalToPrint,
-                discount: discountToPrint,
-                totalAmount: totalToPrint,
-                paidAmount: paidAmount,
-                paymentMethod: _paymentMethod,
-                footerMessage: shopSettings.receiptFooter,
-                paperWidthMm: shopSettings.paperWidthMm,
-                customerName: selectedCustomerName,
-              );
-            },
+      }
+
+      Navigator.pop(
+        context,
+        _CompletedBillData(
+          shopSettings: shopSettings,
+          billNumber: billNo,
+          createdAt: DateTime.now(),
+          items: itemsToPrint,
+          subtotal: subtotalToPrint,
+          discount: discountToPrint,
+          totalAmount: totalToPrint,
+          paidAmount: paidAmount,
+          paymentMethod: _paymentMethod,
+          customerName: selectedCustomerName,
+          printed: printed,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.dangerFg,
+            content: Text('Checkout දෝෂයක්: $e'),
           ),
         );
       }
@@ -1785,6 +1966,34 @@ class _BillSummaryRow extends StatelessWidget {
       ],
     );
   }
+}
+
+class _CompletedBillData {
+  final ShopSettings shopSettings;
+  final String billNumber;
+  final DateTime createdAt;
+  final List<CartItem> items;
+  final double subtotal;
+  final double discount;
+  final double totalAmount;
+  final double paidAmount;
+  final String paymentMethod;
+  final String? customerName;
+  final bool printed;
+
+  const _CompletedBillData({
+    required this.shopSettings,
+    required this.billNumber,
+    required this.createdAt,
+    required this.items,
+    required this.subtotal,
+    required this.discount,
+    required this.totalAmount,
+    required this.paidAmount,
+    required this.paymentMethod,
+    required this.printed,
+    this.customerName,
+  });
 }
 
 class _BillCompletedDialog extends StatefulWidget {

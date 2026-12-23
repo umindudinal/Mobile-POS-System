@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.CAMERA" />
     <application
-        android:label="pos_system"
+        android:label="Grocery POS"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

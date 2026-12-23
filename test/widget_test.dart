@@ -5,6 +5,7 @@ import 'package:pos_system/app.dart';
 import 'package:pos_system/core/network/connectivity_provider.dart';
 import 'package:pos_system/core/services/sync_service.dart';
 import 'package:pos_system/features/auth/providers/auth_provider.dart';
+import 'package:pos_system/features/billing/providers/cart_provider.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
 import 'package:pos_system/features/products/providers/product_list_provider.dart';
 import 'package:pos_system/features/reports/providers/reports_provider.dart';
@@ -88,5 +89,65 @@ void main() {
     await tester.drag(find.byType(ListView).last, const Offset(0, -1000));
     await tester.pumpAndSettle();
     expect(find.text('Live Receipt Preview'), findsOneWidget);
+  });
+
+  test('CartNotifier blocks quantities above available stock', () {
+    final notifier = CartNotifier();
+
+    // Out-of-stock item cannot be added
+    expect(
+      notifier.addItem(
+        productId: 'p0',
+        name: 'Out Item',
+        unit: 'pcs',
+        unitPrice: 100,
+        costPrice: 80,
+        maxStock: 0,
+        qty: 1,
+      ),
+      isFalse,
+    );
+
+    // Can add up to maxStock (2 pcs)
+    expect(
+      notifier.addItem(
+        productId: 'p1',
+        name: 'Sugar',
+        unit: 'pcs',
+        unitPrice: 200,
+        costPrice: 170,
+        maxStock: 2,
+        qty: 1,
+      ),
+      isTrue,
+    );
+    expect(
+      notifier.addItem(
+        productId: 'p1',
+        name: 'Sugar',
+        unit: 'pcs',
+        unitPrice: 200,
+        costPrice: 170,
+        maxStock: 2,
+        qty: 1,
+      ),
+      isTrue,
+    );
+
+    // 3rd unit is blocked
+    expect(
+      notifier.addItem(
+        productId: 'p1',
+        name: 'Sugar',
+        unit: 'pcs',
+        unitPrice: 200,
+        costPrice: 170,
+        maxStock: 2,
+        qty: 1,
+      ),
+      isFalse,
+    );
+    expect(notifier.updateQty('p1', 3), isFalse);
+    expect(notifier.state.qtyForProduct('p1'), 2);
   });
 }

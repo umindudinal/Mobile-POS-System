@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../../core/theme/app_theme.dart';
@@ -13,6 +14,9 @@ class _BarcodeScannerSheetState extends State<BarcodeScannerSheet> {
   final MobileScannerController _controller = MobileScannerController();
   bool _hasScanned = false;
   bool _torchOn = false;
+  // On Web, mobile_scanner mirrors desktop/front webcams with scaleX(-1).
+  // Flipping horizontally by default on Web restores the normal non-mirrored view.
+  bool _flipHorizontal = kIsWeb;
 
   @override
   void dispose() {
@@ -21,9 +25,13 @@ class _BarcodeScannerSheetState extends State<BarcodeScannerSheet> {
   }
 
   Future<void> _toggleTorch() async {
-    await _controller.toggleTorch();
-    if (mounted) {
-      setState(() => _torchOn = !_torchOn);
+    try {
+      await _controller.toggleTorch();
+      if (mounted) {
+        setState(() => _torchOn = !_torchOn);
+      }
+    } catch (_) {
+      // Torch is unavailable on some webcams / web browsers
     }
   }
 
@@ -45,8 +53,11 @@ class _BarcodeScannerSheetState extends State<BarcodeScannerSheet> {
             automaticallyImplyLeading: false,
             title: const Row(
               children: [
-                Icon(Icons.qr_code_scanner_rounded,
-                    color: Color(0xFF4ADE80), size: 22),
+                Icon(
+                  Icons.qr_code_scanner_rounded,
+                  color: Color(0xFF4ADE80),
+                  size: 22,
+                ),
                 SizedBox(width: 10),
                 Text(
                   'Scan Barcode',
@@ -61,15 +72,30 @@ class _BarcodeScannerSheetState extends State<BarcodeScannerSheet> {
             actions: [
               IconButton(
                 icon: Icon(
-                  _torchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
-                  color: _torchOn ? Colors.amber : Colors.white70,
+                  Icons.flip_rounded,
+                  color: _flipHorizontal
+                      ? const Color(0xFF4ADE80)
+                      : Colors.white70,
                 ),
-                tooltip: 'Toggle Flash',
-                onPressed: _toggleTorch,
+                tooltip: 'Flip Camera View',
+                onPressed: () {
+                  setState(() => _flipHorizontal = !_flipHorizontal);
+                },
               ),
+              if (!kIsWeb)
+                IconButton(
+                  icon: Icon(
+                    _torchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+                    color: _torchOn ? Colors.amber : Colors.white70,
+                  ),
+                  tooltip: 'Toggle Flash',
+                  onPressed: _toggleTorch,
+                ),
               IconButton(
-                icon: const Icon(Icons.cameraswitch_outlined,
-                    color: Colors.white70),
+                icon: const Icon(
+                  Icons.cameraswitch_outlined,
+                  color: Colors.white70,
+                ),
                 tooltip: 'Switch Camera',
                 onPressed: () => _controller.switchCamera(),
               ),
@@ -83,16 +109,19 @@ class _BarcodeScannerSheetState extends State<BarcodeScannerSheet> {
           body: Stack(
             fit: StackFit.expand,
             children: [
-              MobileScanner(
-                controller: _controller,
-                onDetect: (capture) {
-                  if (_hasScanned) return;
-                  final barcode = capture.barcodes.firstOrNull?.rawValue;
-                  if (barcode != null && barcode.isNotEmpty) {
-                    _hasScanned = true;
-                    Navigator.pop(context, barcode);
-                  }
-                },
+              Transform.flip(
+                flipX: _flipHorizontal,
+                child: MobileScanner(
+                  controller: _controller,
+                  onDetect: (capture) {
+                    if (_hasScanned) return;
+                    final barcode = capture.barcodes.firstOrNull?.rawValue;
+                    if (barcode != null && barcode.isNotEmpty) {
+                      _hasScanned = true;
+                      Navigator.pop(context, barcode);
+                    }
+                  },
+                ),
               ),
               // Viewfinder frame overlay
               Center(

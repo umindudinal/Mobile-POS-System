@@ -1,4 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 class CartItem {
@@ -8,6 +7,7 @@ class CartItem {
   final double unitPrice;
   final double costPrice;
   final double qty;
+  final double maxStock;
 
   const CartItem({
     required this.productId,
@@ -16,11 +16,14 @@ class CartItem {
     required this.unitPrice,
     required this.costPrice,
     required this.qty,
+    this.maxStock = double.infinity,
   });
 
   double get totalPrice => unitPrice * qty;
 
-  CartItem copyWith({double? qty}) {
+  bool get isAtMaxStock => qty >= maxStock - 1e-9;
+
+  CartItem copyWith({double? qty, double? maxStock}) {
     return CartItem(
       productId: productId,
       name: name,
@@ -28,6 +31,7 @@ class CartItem {
       unitPrice: unitPrice,
       costPrice: costPrice,
       qty: qty ?? this.qty,
+      maxStock: maxStock ?? this.maxStock,
     );
   }
 }
@@ -45,6 +49,13 @@ class CartState {
   double get totalAmount => (subtotal - discount).clamp(0.0, double.infinity);
   int get itemCount => items.length;
 
+  double qtyForProduct(String productId) {
+    for (final item in items) {
+      if (item.productId == productId) return item.qty;
+    }
+    return 0.0;
+  }
+
   CartState copyWith({List<CartItem>? items, double? discount}) {
     return CartState(
       items: items ?? this.items,
@@ -56,21 +67,35 @@ class CartState {
 class CartNotifier extends StateNotifier<CartState> {
   CartNotifier() : super(const CartState());
 
-  void addItem({
+  /// Adds [qty] of a product to the cart if it does not exceed [maxStock].
+  /// Returns `true` if added, `false` if blocked by available stock.
+  bool addItem({
     required String productId,
     required String name,
     required String unit,
     required double unitPrice,
     required double costPrice,
+    required double maxStock,
     double qty = 1.0,
   }) {
+    if (qty <= 0 || maxStock <= 0) return false;
+
     final index = state.items.indexWhere((i) => i.productId == productId);
 
     if (index >= 0) {
+      final newQty = state.items[index].qty + qty;
+      if (newQty > maxStock + 1e-9) return false;
+
       final updated = [...state.items];
-      updated[index] = updated[index].copyWith(qty: updated[index].qty + qty);
+      updated[index] = updated[index].copyWith(
+        qty: newQty,
+        maxStock: maxStock,
+      );
       state = state.copyWith(items: updated);
+      return true;
     } else {
+      if (qty > maxStock + 1e-9) return false;
+
       state = state.copyWith(
         items: [
           ...state.items,
@@ -81,21 +106,33 @@ class CartNotifier extends StateNotifier<CartState> {
             unitPrice: unitPrice,
             costPrice: costPrice,
             qty: qty,
+            maxStock: maxStock,
           ),
         ],
       );
+      return true;
     }
   }
 
-  void updateQty(String productId, double newQty) {
+  /// Updates an existing cart item's quantity, enforcing its [CartItem.maxStock].
+  /// Returns `true` if updated/removed, `false` if [newQty] exceeds available stock.
+  bool updateQty(String productId, double newQty) {
     if (newQty <= 0) {
       removeItem(productId);
-      return;
+      return true;
     }
-    final updated = state.items.map((item) {
-      return item.productId == productId ? item.copyWith(qty: newQty) : item;
-    }).toList();
+
+    final existingIndex =
+        state.items.indexWhere((i) => i.productId == productId);
+    if (existingIndex < 0) return false;
+
+    final existing = state.items[existingIndex];
+    if (newQty > existing.maxStock + 1e-9) return false;
+
+    final updated = [...state.items];
+    updated[existingIndex] = existing.copyWith(qty: newQty);
     state = state.copyWith(items: updated);
+    return true;
   }
 
   void removeItem(String productId) {

@@ -1,5 +1,8 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/services/sync_service.dart';
@@ -26,8 +29,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   late int _paperWidthMm;
   late bool _autoPrint;
+  String? _logoBase64;
+  Uint8List? _logoBytes;
   bool _hasEdited = false;
   bool _isSaving = false;
+  bool _isPickingLogo = false;
   bool _isBackingUp = false;
   bool _isRestoring = false;
 
@@ -41,6 +47,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _footerCtrl = TextEditingController(text: settings.receiptFooter);
     _paperWidthMm = settings.paperWidthMm;
     _autoPrint = settings.autoPrintReceipt;
+    _logoBase64 = settings.logoBase64;
+    _logoBytes = settings.logoBytes;
   }
 
   @override
@@ -61,6 +69,63 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() {
       _paperWidthMm = next.paperWidthMm;
       _autoPrint = next.autoPrintReceipt;
+      _logoBase64 = next.logoBase64;
+      _logoBytes = next.logoBytes;
+    });
+  }
+
+  Future<void> _pickLogo() async {
+    if (_isPickingLogo) return;
+    setState(() => _isPickingLogo = true);
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 600,
+        maxHeight: 600,
+      );
+      if (picked == null) return;
+
+      final rawBytes = await picked.readAsBytes();
+      final encoded = ShopSettings.encodeOptimizedLogo(rawBytes);
+      if (encoded == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: AppTheme.dangerFg,
+              content: Text('තෝරපු image file එක කියවන්න බැරි වුණා.'),
+            ),
+          );
+        }
+        return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _logoBase64 = encoded;
+          _logoBytes = base64Decode(encoded);
+          _hasEdited = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.dangerFg,
+            content: Text('Logo තෝරන්න බැරි වුණා: $e'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingLogo = false);
+    }
+  }
+
+  void _removeLogo() {
+    setState(() {
+      _logoBase64 = null;
+      _logoBytes = null;
+      _hasEdited = true;
     });
   }
 
@@ -76,6 +141,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         receiptFooter: _footerCtrl.text.trim(),
         paperWidthMm: _paperWidthMm,
         autoPrintReceipt: _autoPrint,
+        logoBase64: _logoBase64,
       );
       await ref.read(shopSettingsProvider.notifier).save(updated);
 
@@ -526,9 +592,130 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // Section 1: Shop Details
             _SettingsSectionCard(
               title: 'Shop Information',
-              subtitle: 'බිල් පත්‍රයේ මුදුනේ print වන ඔබේ කඩේ විස්තර',
+              subtitle: 'බිල් පත්‍රයේ මුදුනේ print වන ඔබේ කඩේ විස්තර සහ Logo එක',
               icon: Icons.storefront_rounded,
               children: [
+                // Shop Logo Picker Row
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.borderSubtle),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 64,
+                        height: 64,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppTheme.borderSubtle),
+                        ),
+                        child: _logoBytes != null
+                            ? Image.memory(
+                                _logoBytes!,
+                                fit: BoxFit.contain,
+                              )
+                            : const Icon(
+                                Icons.add_photo_alternate_outlined,
+                                size: 28,
+                                color: AppTheme.textSecondary,
+                              ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Shop Logo (බිල් Logo එක)',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              'බිල් පත්‍රයේ උඩින්ම පෙන්වන logo එක තෝරන්න',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                SizedBox(
+                                  height: 34,
+                                  child: FilledButton.tonalIcon(
+                                    onPressed: _isPickingLogo ? null : _pickLogo,
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                      minimumSize: Size.zero,
+                                      backgroundColor: AppTheme.primaryLight,
+                                      foregroundColor: AppTheme.primaryDark,
+                                    ),
+                                    icon: _isPickingLogo
+                                        ? const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.upload_rounded,
+                                            size: 16,
+                                          ),
+                                    label: Text(
+                                      _logoBytes != null
+                                          ? 'Change Logo'
+                                          : 'Choose Logo',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (_logoBytes != null)
+                                  SizedBox(
+                                    height: 34,
+                                    child: OutlinedButton(
+                                      onPressed: _removeLogo,
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        foregroundColor: AppTheme.dangerFg,
+                                        side: const BorderSide(
+                                          color: AppTheme.dangerFg,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'Remove',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
                 TextFormField(
                   controller: _nameCtrl,
                   textCapitalization: TextCapitalization.words,
@@ -738,6 +925,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       child: Column(
                         children: [
+                          if (_logoBytes != null) ...[
+                            Image.memory(
+                              _logoBytes!,
+                              height: 56,
+                              fit: BoxFit.contain,
+                            ),
+                            const SizedBox(height: 6),
+                          ],
                           Text(
                             previewName,
                             textAlign: TextAlign.center,

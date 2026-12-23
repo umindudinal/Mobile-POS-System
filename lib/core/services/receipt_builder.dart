@@ -1,8 +1,34 @@
+import 'dart:typed_data';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
+import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart';
 import '../../features/billing/providers/cart_provider.dart';
 
 class ReceiptBuilder {
+  static img.Image? _prepareThermalLogo(Uint8List logoBytes, PaperSize size) {
+    try {
+      final decoded = img.decodeImage(logoBytes);
+      if (decoded == null) return null;
+
+      // Flatten transparent pixels onto white so thermal paper stays clean
+      final flattened = img.Image(
+        width: decoded.width,
+        height: decoded.height,
+      );
+      img.fill(flattened, color: img.ColorRgb8(255, 255, 255));
+      img.compositeImage(flattened, decoded);
+
+      final maxWidth = size == PaperSize.mm80 ? 220 : 160;
+      final resized = flattened.width > maxWidth
+          ? img.copyResize(flattened, width: maxWidth)
+          : flattened;
+
+      return img.grayscale(resized);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<List<int>> buildGroceryReceipt({
     required String shopName,
     required String shopAddress,
@@ -16,6 +42,7 @@ class ReceiptBuilder {
     required String paymentMethod,
     String footerMessage = 'Thank you! Come again.',
     PaperSize paperSize = PaperSize.mm58,
+    Uint8List? logoBytes,
   }) async {
     final profile = await CapabilityProfile.load();
     final generator = Generator(paperSize, profile);
@@ -23,6 +50,15 @@ class ReceiptBuilder {
 
     final dateStr = DateFormat('yyyy-MM-dd hh:mm a').format(DateTime.now());
     final balance = paidAmount - totalAmount;
+
+    // Optional Shop Logo
+    if (logoBytes != null && logoBytes.isNotEmpty) {
+      final thermalLogo = _prepareThermalLogo(logoBytes, paperSize);
+      if (thermalLogo != null) {
+        bytes += generator.imageRaster(thermalLogo, align: PosAlign.center);
+        bytes += generator.feed(1);
+      }
+    }
 
     // Shop Header
     bytes += generator.text(

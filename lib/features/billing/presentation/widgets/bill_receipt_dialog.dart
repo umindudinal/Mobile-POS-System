@@ -68,6 +68,7 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
         paymentMethod: widget.paymentMethod,
         footerMessage: shop.receiptFooter,
         paperSize: shop.paperSize,
+        logoBytes: shop.logoBytes,
       );
       return PrinterService.printBytes(bytes);
     }
@@ -87,6 +88,7 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
       footerMessage: shop.receiptFooter,
       paperWidthMm: shop.paperWidthMm,
       customerName: widget.customerName,
+      logoBase64: shop.logoBase64,
     );
   }
 
@@ -122,6 +124,7 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
     final balance = isCash ? (widget.paidAmount - widget.totalAmount) : 0.0;
     final dateStr = DateFormat('yyyy-MM-dd hh:mm a').format(widget.createdAt);
     final shop = widget.shopSettings;
+    final logoBytes = shop.logoBytes;
 
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -201,6 +204,16 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Shop Header
+                  if (logoBytes != null) ...[
+                    Center(
+                      child: Image.memory(
+                        logoBytes,
+                        height: 60,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                   Text(
                     shop.shopName,
                     textAlign: TextAlign.center,

@@ -62,8 +62,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             backgroundColor: AppTheme.primaryGreen,
             content: Text(
               count > 0
-                  ? 'Sample à¶·à·à¶«à·Šà¶© $count à¶šà·Š Store à¶‘à¶šà¶§ add à¶šà·…à·!'
-                  : 'à·ƒà·’à¶ºà¶½à·”à¶¸ Sample à¶·à·à¶«à·Šà¶© à¶¯à·à¶±à¶§à¶¸à¶­à·Š Store à¶‘à¶šà·š à¶­à·’à¶ºà·™à¶±à·€à·.',
+                  ? 'Sample භාණ්ඩ $count ක් Store එකට add කළා!'
+                  : 'සියලුම Sample භාණ්ඩ දැනටමත් Store එකේ තියෙනවා.',
             ),
           ),
         );
@@ -73,7 +73,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.dangerFg,
-            content: Text('Sample products add à¶šà¶»à¶±à·Šà¶± à¶¶à·à¶»à·’ à·€à·”à¶«à·: $e'),
+            content: Text('Sample products add කරන්න බැරි වුණා: $e'),
           ),
         );
       }
@@ -166,7 +166,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           SnackBar(
             backgroundColor: AppTheme.warningFg,
             content: Text(
-              'Scale PLU ${scale.pluCode} (${scale.grams}g) à·ƒà¶³à·„à· à¶·à·à¶«à·Šà¶©à¶ºà¶šà·Š à·„à¶¸à·”à·€à·”à¶«à·š à¶±à·‘.',
+              'Scale PLU ${scale.pluCode} (${scale.grams}g) සඳහා භාණ්ඩයක් හමුවුණේ නෑ.',
             ),
           ),
         );
@@ -177,7 +177,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (showNotFoundMessage) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Barcode à¶‘à¶šà¶§ à¶œà·à¶½à¶´à·™à¶± à¶·à·à¶«à·Šà¶©à¶ºà¶šà·Š à¶±à·‘: $code'),
+          content: Text('Barcode එකට ගැලපෙන භාණ්ඩයක් නෑ: $code'),
           action: SnackBarAction(
             label: 'Add New',
             textColor: Colors.amberAccent,
@@ -199,7 +199,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppTheme.dangerFg,
-          content: Text('${product.name} stock à¶‰à·€à¶»à¶ºà·’ (Out of Stock)!'),
+          content: Text('${product.name} stock ඉවරයි (Out of Stock)!'),
         ),
       );
       return;
@@ -220,7 +220,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         SnackBar(
           backgroundColor: AppTheme.warningFg,
           content: Text(
-            '${product.name} à¶‹à¶´à¶»à·’à¶¸ stock (${_formatQty(product.stockQty, product.unit)} ${product.unit}) à¶‰à¶šà·Šà¶¸à·€à·’à¶º à¶±à·œà·„à·à¶š.',
+            '${product.name} උපරිම stock (${_formatQty(product.stockQty, product.unit)} ${product.unit}) ඉක්මවිය නොහැක.',
           ),
         ),
       );
@@ -232,7 +232,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         backgroundColor: AppTheme.primaryGreen,
         duration: const Duration(seconds: 2),
         content: Text(
-          'Added: ${product.name} (${_formatQty(qty, product.unit)} ${product.unit}) â€¢ ${CurrencyFormatter.format(qty * product.sellingPrice)}',
+          'Added: ${product.name} (${_formatQty(qty, product.unit)} ${product.unit}) • ${CurrencyFormatter.format(qty * product.sellingPrice)}',
         ),
       ),
     );
@@ -243,7 +243,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppTheme.dangerFg,
-          content: Text('${product.name} stock à¶‰à·€à¶»à¶ºà·’ (Out of Stock)!'),
+          content: Text('${product.name} stock ඉවරයි (Out of Stock)!'),
         ),
       );
       return;
@@ -257,7 +257,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         SnackBar(
           backgroundColor: AppTheme.warningFg,
           content: Text(
-            '${product.name} à¶‹à¶´à¶»à·’à¶¸ stock à¶´à·Šâ€à¶»à¶¸à·à¶«à¶º (${_formatQty(product.stockQty, product.unit)} ${product.unit}) à¶¯à·à¶±à¶§à¶¸à¶­à·Š Cart à¶‘à¶šà·š à¶­à·’à¶ºà·™à¶±à·€à·.',
+            '${product.name} උපරිම stock ප්‍රමාණය (${_formatQty(product.stockQty, product.unit)} ${product.unit}) දැනටමත් Cart එකේ තියෙනවා.',
           ),
         ),
       );
@@ -283,7 +283,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         SnackBar(
           backgroundColor: AppTheme.warningFg,
           content: Text(
-            '${product.name} à¶‰à¶­à·’à¶»à·’ stock à¶´à·Šâ€à¶»à¶¸à·à¶«à¶º à¶´à·Šâ€à¶»à¶¸à·à¶«à·€à¶­à·Š à¶±à·‘.',
+            '${product.name} ඉතිරි stock ප්‍රමාණය ප්‍රමාණවත් නෑ.',
           ),
         ),
       );
@@ -305,7 +305,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         SnackBar(
           backgroundColor: AppTheme.warningFg,
           content: Text(
-            '${product.name} à¶‹à¶´à¶»à·’à¶¸ stock (${_formatQty(product.stockQty, product.unit)} ${product.unit}) à¶‰à¶šà·Šà¶¸à·€à·’à¶º à¶±à·œà·„à·à¶š.',
+            '${product.name} උපරිම stock (${_formatQty(product.stockQty, product.unit)} ${product.unit}) ඉක්මවිය නොහැක.',
           ),
         ),
       );
@@ -369,15 +369,21 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             Container(
               width: 34,
               height: 34,
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: AppTheme.primaryLight,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(
-                Icons.storefront_rounded,
-                color: AppTheme.primaryGreen,
-                size: 20,
-              ),
+              child: shopSettings.logoBytes != null
+                  ? Image.memory(
+                      shopSettings.logoBytes!,
+                      fit: BoxFit.cover,
+                    )
+                  : const Icon(
+                      Icons.storefront_rounded,
+                      color: AppTheme.primaryGreen,
+                      size: 20,
+                    ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -486,7 +492,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       child: TextField(
                         controller: _searchCtrl,
                         decoration: InputDecoration(
-                          hintText: 'à¶·à·à¶«à·Šà¶©à¶º à·„à· Barcode à·ƒà·œà¶ºà¶±à·Šà¶±...',
+                          hintText: 'භාණ්ඩය හෝ Barcode සොයන්න...',
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: _searchQuery.isNotEmpty
                               ? IconButton(
@@ -580,7 +586,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => EmptyState(
                 icon: Icons.error_outline_rounded,
-                title: 'à¶¯à¶­à·Šà¶­ load à¶šà¶»à¶±à·Šà¶± à¶¶à·à¶»à·’ à·€à·”à¶«à·',
+                title: 'දත්ත load කරන්න බැරි වුණා',
                 subtitle: '$e',
               ),
               data: (products) {
@@ -608,9 +614,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 if (products.isEmpty) {
                   return EmptyState(
                     icon: Icons.inventory_2_outlined,
-                    title: 'à¶­à·€à¶¸ à¶·à·à¶«à·Šà¶© à¶‘à¶šà¶­à·” à¶šà¶»à¶½à· à¶±à·‘',
+                    title: 'තවම භාණ්ඩ එකතු කරලා නෑ',
                     subtitle:
-                        'à¶¶à·’à¶½à·Š à¶¯à·à¶±à·Šà¶± à¶´à¶§à¶±à·Š à¶œà¶±à·Šà¶± à¶¸à·”à¶½à·’à¶±à·Šà¶¸ à¶”à¶¶à·š à¶šà¶©à·š à¶·à·à¶«à·Šà¶© à¶‘à¶šà¶­à·” à¶šà¶»à¶±à·Šà¶±.',
+                        'බිල් දාන්න පටන් ගන්න මුලින්ම ඔබේ කඩේ භාණ්ඩ එකතු කරන්න.',
                     actionLabel: 'Add First Product',
                     actionIcon: Icons.add_rounded,
                     onAction: () {
@@ -632,8 +638,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 if (filtered.isEmpty) {
                   return EmptyState(
                     icon: Icons.search_off_rounded,
-                    title: 'à¶œà·à¶½à¶´à·™à¶± à¶·à·à¶«à·Šà¶© à·„à¶¸à·”à·€à·”à¶«à·š à¶±à·‘',
-                    subtitle: 'à·€à·™à¶±à¶­à·Š à¶±à¶¸à¶šà·Š à·„à· filter à¶‘à¶šà¶šà·Š à¶­à·à¶»à¶½à· à¶¶à¶½à¶±à·Šà¶±.',
+                    title: 'ගැලපෙන භාණ්ඩ හමුවුණේ නෑ',
+                    subtitle: 'වෙනත් නමක් හෝ filter එකක් තෝරලා බලන්න.',
                     actionLabel: 'Clear Filter',
                     actionIcon: Icons.refresh_rounded,
                     onAction: () {
@@ -1045,7 +1051,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
           SnackBar(
             backgroundColor: AppTheme.warningFg,
             content: Text(
-              'à¶‹à¶´à¶»à·’à¶¸ stock (${_formatQty(item.maxStock, item.unit)} ${item.unit}) à¶‰à¶šà·Šà¶¸à·€à·’à¶º à¶±à·œà·„à·à¶š.',
+              'උපරිම stock (${_formatQty(item.maxStock, item.unit)} ${item.unit}) ඉක්මවිය නොහැක.',
             ),
           ),
         );
@@ -1066,7 +1072,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
     if (_paymentMethod == 'credit' && _selectedCustomerId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('à¶šà¶»à·”à¶«à·à¶šà¶» Customer à¶šà·™à¶±à·™à¶šà·Š à¶­à·à¶»à¶±à·Šà¶±.'),
+          content: Text('කරුණාකර Customer කෙනෙක් තෝරන්න.'),
           backgroundColor: AppTheme.dangerFg,
         ),
       );
@@ -1080,7 +1086,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         enteredCash < totalToPrint) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('à¶½à·à¶¶à·”à¶«à·” à¶¸à·”à¶¯à¶½ à¶¸à·”à·…à·” à¶¶à·’à¶½à·Š à¶¸à·”à¶¯à¶½à¶§ à·€à¶©à· à¶…à¶©à·”à¶ºà·’.'),
+          content: Text('ලැබුණු මුදල මුළු බිල් මුදලට වඩා අඩුයි.'),
           backgroundColor: AppTheme.dangerFg,
         ),
       );
@@ -1110,7 +1116,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.dangerFg,
-            content: Text('à¶¶à·’à¶½à·Š save à¶šà¶»à¶±à·Šà¶± à¶¶à·à¶»à·’ à·€à·”à¶«à·: ${err ?? 'Unknown error'}'),
+            content: Text('බිල් save කරන්න බැරි වුණා: ${err ?? 'Unknown error'}'),
           ),
         );
         return;
@@ -1136,6 +1142,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
             paymentMethod: _paymentMethod,
             footerMessage: shopSettings.receiptFooter,
             paperSize: shopSettings.paperSize,
+            logoBytes: shopSettings.logoBytes,
           );
           printed = await PrinterService.printBytes(bytes);
         } catch (_) {
@@ -1178,7 +1185,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.dangerFg,
-            content: Text('Checkout à¶¯à·à·‚à¶ºà¶šà·Š: $e'),
+            content: Text('Checkout දෝෂයක්: $e'),
           ),
         );
       }
@@ -1271,8 +1278,8 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                 child: cart.items.isEmpty
                     ? const EmptyState(
                         icon: Icons.shopping_cart_outlined,
-                        title: 'Cart à¶‘à¶š à·„à·’à·ƒà·Š',
-                        subtitle: 'à¶¶à·’à¶½à·Š à¶¯à·à¶±à·Šà¶± à¶·à·à¶«à·Šà¶© à¶­à·à¶»à¶±à·Šà¶±.',
+                        title: 'Cart එක හිස්',
+                        subtitle: 'බිල් දාන්න භාණ්ඩ තෝරන්න.',
                       )
                     : ListView(
                         controller: scrollController,
@@ -1302,7 +1309,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                             const SizedBox(height: 3),
                                             Text(
                                               '${CurrencyFormatter.format(item.unitPrice)} / ${item.unit}'
-                                              '${item.maxStock.isFinite ? ' â€¢ Stock: ${_formatQty(item.maxStock, item.unit)}' : ''}',
+                                              '${item.maxStock.isFinite ? ' • Stock: ${_formatQty(item.maxStock, item.unit)}' : ''}',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 color: item.isAtMaxStock
@@ -1380,7 +1387,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                                         backgroundColor:
                                                             AppTheme.warningFg,
                                                         content: Text(
-                                                          'à¶‹à¶´à¶»à·’à¶¸ stock (${_formatQty(item.maxStock, item.unit)} ${item.unit}) à¶´à·ƒà·” à¶šà·… à¶±à·œà·„à·à¶š.',
+                                                          'උපරිම stock (${_formatQty(item.maxStock, item.unit)} ${item.unit}) පසු කළ නොහැක.',
                                                         ),
                                                       ),
                                                     );
@@ -1493,7 +1500,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                     setState(() => _showDiscountField = true),
                                 icon: const Icon(Icons.local_offer_outlined,
                                     size: 18),
-                                label: const Text('Add Discount (à·€à¶§à·Šà¶§à¶¸à¶šà·Š à¶¯à·™à¶±à·Šà¶±)'),
+                                label: const Text('Add Discount (වට්ටමක් දෙන්න)'),
                               ),
                             )
                           else
@@ -1549,12 +1556,12 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                               segments: const [
                                 ButtonSegment(
                                   value: 'cash',
-                                  label: Text('Cash (à¶¸à·”à¶¯à¶½à·Š)'),
+                                  label: Text('Cash (මුදල්)'),
                                   icon: Icon(Icons.payments_outlined),
                                 ),
                                 ButtonSegment(
                                   value: 'credit',
-                                  label: Text('Credit (à¶«à¶ºà¶§)'),
+                                  label: Text('Credit (ණයට)'),
                                   icon: Icon(Icons.menu_book_outlined),
                                 ),
                               ],
@@ -1581,7 +1588,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                               ),
                               decoration: InputDecoration(
                                 labelText:
-                                    'Cash Received / à¶½à·à¶¶à·”à¶«à·” à¶¸à·”à¶¯à¶½ (Optional)',
+                                    'Cash Received / ලැබුණු මුදල (Optional)',
                                 hintText:
                                     'Exact: ${cart.totalAmount.toStringAsFixed(2)}',
                                 prefixIcon:
@@ -1648,7 +1655,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         const Text(
-                                          'à¶¸à·”à¶½à·’à¶±à·Šà¶¸ à¶«à¶º à¶´à·œà¶­à¶§ Customer à¶šà·™à¶±à·™à¶šà·Š à¶‘à¶šà¶­à·” à¶šà¶»à¶±à·Šà¶±.',
+                                          'මුලින්ම ණය පොතට Customer කෙනෙක් එකතු කරන්න.',
                                           style: TextStyle(
                                             color: AppTheme.warningFg,
                                             fontWeight: FontWeight.w600,
@@ -1723,7 +1730,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                         ),
                         const SizedBox(height: 4),
                         _BillSummaryRow(
-                          label: 'Discount (à·€à¶§à·Šà¶§à¶¸)',
+                          label: 'Discount (වට්ටම)',
                           value: '-${CurrencyFormatter.format(cart.discount)}',
                           labelColor: AppTheme.dangerFg,
                           valueColor: AppTheme.dangerFg,
@@ -1734,7 +1741,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
-                            'Total (à¶¸à·”à·…à·” à¶¸à·”à¶¯à¶½)',
+                            'Total (මුළු මුදල)',
                             style: TextStyle(
                               fontSize: 16.5,
                               fontWeight: FontWeight.w800,
@@ -1759,7 +1766,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                         ),
                         if (_paymentMethod == 'cash') ...[
                           _BillSummaryRow(
-                            label: 'Cash Given (à¶¯à·”à¶±à·Š à¶¸à·”à¶¯à¶½)',
+                            label: 'Cash Given (දුන් මුදල)',
                             value: enteredCash == null
                                 ? '${CurrencyFormatter.format(effectivePaid)} (Exact)'
                                 : CurrencyFormatter.format(effectivePaid),
@@ -1781,8 +1788,8 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                               children: [
                                 Text(
                                   isCashShort
-                                      ? 'Short by (à¶¸à¶¯à·’ à¶¸à·”à¶¯à¶½)'
-                                      : 'Balance (à¶‰à¶­à·’à¶»à·’ à¶¸à·”à¶¯à¶½)',
+                                      ? 'Short by (මදි මුදල)'
+                                      : 'Balance (ඉතිරි මුදල)',
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
@@ -1821,7 +1828,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 const Text(
-                                  'Credit Due (à¶«à¶ºà¶§)',
+                                  'Credit Due (ණයට)',
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
@@ -1872,7 +1879,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                 ? 'Saving Bill...'
                                 : _paymentMethod == 'cash'
                                     ? 'Complete Cash Sale'
-                                    : 'Save Credit Bill (à¶«à¶ºà¶§)',
+                                    : 'Save Credit Bill (ණයට)',
                           ),
                         ),
                       ),

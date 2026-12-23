@@ -44,6 +44,7 @@ bool printReceiptInBrowser({
   required String footerMessage,
   required int paperWidthMm,
   String? customerName,
+  String? logoBase64,
 }) {
   final win = _windowOpen('', '_blank', 'width=420,height=640');
   if (win == null) return false;
@@ -99,6 +100,7 @@ bool printReceiptInBrowser({
   </style>
 </head>
 <body>
+  ${logoBase64 != null && logoBase64.isNotEmpty ? '<div class="center" style="margin-bottom:6px"><img src="data:image/png;base64,$logoBase64" style="max-height:64px;max-width:140px;object-fit:contain;" /></div>' : ''}
   <div class="center shop-name">${_esc(shopName)}</div>
   ${shopAddress.trim().isNotEmpty ? '<div class="center">${_esc(shopAddress)}</div>' : ''}
   ${shopPhone.trim().isNotEmpty ? '<div class="center">Tel: ${_esc(shopPhone)}</div>' : ''}

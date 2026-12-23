@@ -134,6 +134,7 @@ class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
         paymentMethod: 'cash',
         footerMessage: shopSettings.receiptFooter,
         paperSize: shopSettings.paperSize,
+        logoBytes: shopSettings.logoBytes,
       );
       final printed = await PrinterService.printBytes(bytes);
       if (mounted) {

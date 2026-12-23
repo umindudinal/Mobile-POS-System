@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_system/app.dart';
 import 'package:pos_system/core/network/connectivity_provider.dart';
+import 'package:pos_system/core/services/sync_service.dart';
 import 'package:pos_system/features/auth/providers/auth_provider.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
 import 'package:pos_system/features/products/providers/product_list_provider.dart';
@@ -44,6 +45,9 @@ void main() {
           productsListProvider.overrideWith((ref) => Stream.value(const [])),
           customersListProvider.overrideWith((ref) => Stream.value(const [])),
           isOnlineProvider.overrideWithValue(true),
+          syncStatusProvider.overrideWith(
+            (ref) async => const SyncStatusInfo(pendingCount: 3),
+          ),
           dailyReportProvider.overrideWith(
             (ref) async => const DailyReportData(
               totalSales: 0,
@@ -62,6 +66,7 @@ void main() {
     expect(find.byType(MaterialApp), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('My Grocery Shop'), findsOneWidget);
+    expect(find.text('Sync (3)'), findsOneWidget);
     expect(find.text('Billing'), findsOneWidget);
     expect(find.text('Products'), findsOneWidget);
     expect(find.text('ණය පොත'), findsOneWidget);
@@ -75,9 +80,12 @@ void main() {
     expect(find.text('Shop Settings (කඩේ විස්තර)'), findsOneWidget);
     expect(find.text('owner@grocery.lk'), findsOneWidget);
     expect(find.text('Sign Out'), findsOneWidget);
-    expect(find.text('Shop Information'), findsOneWidget);
+    expect(find.text('Cloud Backup & Phone Restore'), findsOneWidget);
+    expect(find.text('3 items waiting to backup'), findsOneWidget);
+    expect(find.text('Backup Now'), findsOneWidget);
+    expect(find.text('Restore'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1000));
     await tester.pumpAndSettle();
     expect(find.text('Live Receipt Preview'), findsOneWidget);
   });

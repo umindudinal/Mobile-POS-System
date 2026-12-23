@@ -1,44 +1,306 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../database/app_database.dart';
 import '../database/database_provider.dart';
 import '../network/supabase_client.dart';
 
+class SyncSummary {
+  final int categories;
+  final int products;
+  final int customers;
+  final int sales;
+  final int saleItems;
+  final int creditPayments;
+
+  const SyncSummary({
+    this.categories = 0,
+    this.products = 0,
+    this.customers = 0,
+    this.sales = 0,
+    this.saleItems = 0,
+    this.creditPayments = 0,
+  });
+
+  int get totalCount =>
+      categories + products + customers + sales + saleItems + creditPayments;
+
+  String get shortSummary {
+    if (totalCount == 0) return 'All data is already up to date.';
+    final parts = <String>[];
+    if (products > 0) parts.add('$products products');
+    if (customers > 0) parts.add('$customers customers');
+    if (sales > 0) parts.add('$sales bills');
+    if (creditPayments > 0) parts.add('$creditPayments payments');
+    if (categories > 0) parts.add('$categories categories');
+    if (parts.isEmpty) return '$totalCount records';
+    return parts.join(', ');
+  }
+}
+
+class SyncStatusInfo {
+  final int pendingCount;
+  final DateTime? lastBackupAt;
+  final DateTime? lastRestoreAt;
+
+  const SyncStatusInfo({
+    required this.pendingCount,
+    this.lastBackupAt,
+    this.lastRestoreAt,
+  });
+}
+
 class SyncService {
+  static const _kLastBackupAt = 'last_cloud_backup_at';
+  static const _kLastRestoreAt = 'last_cloud_restore_at';
+
   final AppDatabase _db;
   final SupabaseClient _supabase;
-  bool _isSyncing = false;
+  bool _isBusy = false;
 
   SyncService(this._db, this._supabase);
 
-  Future<void> syncAll() async {
-    if (_isSyncing) return;
+  bool get isBusy => _isBusy;
 
+  String _requireUserId() {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
       throw Exception('Sync කරන්න කලින් කරුණාකර Sign In වෙන්න.');
     }
+    return userId;
+  }
 
-    _isSyncing = true;
+  Future<SyncStatusInfo> getStatus() async {
+    final counts = await Future.wait([
+      (_db.select(_db.categories)..where((t) => t.isSynced.equals(false)))
+          .get()
+          .then((r) => r.length),
+      (_db.select(_db.products)..where((t) => t.isSynced.equals(false)))
+          .get()
+          .then((r) => r.length),
+      (_db.select(_db.customers)..where((t) => t.isSynced.equals(false)))
+          .get()
+          .then((r) => r.length),
+      (_db.select(_db.sales)..where((t) => t.isSynced.equals(false)))
+          .get()
+          .then((r) => r.length),
+      (_db.select(_db.saleItems)..where((t) => t.isSynced.equals(false)))
+          .get()
+          .then((r) => r.length),
+      (_db.select(_db.creditPayments)..where((t) => t.isSynced.equals(false)))
+          .get()
+          .then((r) => r.length),
+    ]);
+
+    DateTime? lastBackup;
+    DateTime? lastRestore;
     try {
-      await _syncCategories(userId);
-      await _syncProducts(userId);
-      await _syncCustomers(userId);
-      await _syncSales(userId);
-      await _syncSaleItems(userId);
-      await _syncCreditPayments(userId);
+      final prefs = await SharedPreferences.getInstance();
+      final backupStr = prefs.getString(_kLastBackupAt);
+      final restoreStr = prefs.getString(_kLastRestoreAt);
+      if (backupStr != null) lastBackup = DateTime.tryParse(backupStr);
+      if (restoreStr != null) lastRestore = DateTime.tryParse(restoreStr);
+    } catch (_) {}
+
+    return SyncStatusInfo(
+      pendingCount: counts.fold(0, (a, b) => a + b),
+      lastBackupAt: lastBackup,
+      lastRestoreAt: lastRestore,
+    );
+  }
+
+  /// Uploads unsynced local records (or ALL records when [forceAll] is true)
+  /// to Supabase under the current authenticated user's `user_id`.
+  Future<SyncSummary> syncAll({bool forceAll = false}) async {
+    if (_isBusy) return const SyncSummary();
+    final userId = _requireUserId();
+
+    _isBusy = true;
+    try {
+      final catCount = await _syncCategories(userId, forceAll: forceAll);
+      final prodCount = await _syncProducts(userId, forceAll: forceAll);
+      final custCount = await _syncCustomers(userId, forceAll: forceAll);
+      final salesCount = await _syncSales(userId, forceAll: forceAll);
+      final itemsCount = await _syncSaleItems(userId, forceAll: forceAll);
+      final payCount = await _syncCreditPayments(userId, forceAll: forceAll);
+
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_kLastBackupAt, DateTime.now().toIso8601String());
+      } catch (_) {}
+
+      return SyncSummary(
+        categories: catCount,
+        products: prodCount,
+        customers: custCount,
+        sales: salesCount,
+        saleItems: itemsCount,
+        creditPayments: payCount,
+      );
     } finally {
-      _isSyncing = false;
+      _isBusy = false;
     }
   }
 
-  Future<void> _syncCategories(String userId) async {
-    final unsynced = await (_db.select(_db.categories)
-          ..where((t) => t.isSynced.equals(false)))
-        .get();
+  /// Downloads all cloud records belonging to the current authenticated user
+  /// and restores them into the local Drift SQLite database inside a transaction.
+  ///
+  /// When [replaceLocal] is true, existing local rows are cleared first inside
+  /// the same atomic transaction (ideal for restoring onto a fresh/reset phone).
+  Future<SyncSummary> restoreFromCloud({bool replaceLocal = false}) async {
+    if (_isBusy) return const SyncSummary();
+    final userId = _requireUserId();
 
-    for (final c in unsynced) {
+    _isBusy = true;
+    try {
+      final results = await Future.wait([
+        _supabase.from('categories').select().eq('user_id', userId),
+        _supabase.from('products').select().eq('user_id', userId),
+        _supabase.from('customers').select().eq('user_id', userId),
+        _supabase.from('sales').select().eq('user_id', userId),
+        _supabase.from('sale_items').select().eq('user_id', userId),
+        _supabase.from('credit_payments').select().eq('user_id', userId),
+      ]);
+
+      final catRows = List<Map<String, dynamic>>.from(results[0] as List);
+      final prodRows = List<Map<String, dynamic>>.from(results[1] as List);
+      final custRows = List<Map<String, dynamic>>.from(results[2] as List);
+      final saleRows = List<Map<String, dynamic>>.from(results[3] as List);
+      final itemRows = List<Map<String, dynamic>>.from(results[4] as List);
+      final payRows = List<Map<String, dynamic>>.from(results[5] as List);
+
+      await _db.transaction(() async {
+        if (replaceLocal) {
+          // Delete child tables before parent tables to satisfy FK constraints
+          await _db.delete(_db.creditPayments).go();
+          await _db.delete(_db.saleItems).go();
+          await _db.delete(_db.sales).go();
+          await _db.delete(_db.products).go();
+          await _db.delete(_db.customers).go();
+          await _db.delete(_db.categories).go();
+        }
+
+        // Insert parent tables first to satisfy FK constraints
+        for (final row in catRows) {
+          await _db.into(_db.categories).insertOnConflictUpdate(
+                CategoriesCompanion(
+                  id: Value(row['id'] as String),
+                  name: Value((row['name'] as String?) ?? ''),
+                  createdAt: Value(_toDateTime(row['created_at'])),
+                  isSynced: const Value(true),
+                ),
+              );
+        }
+
+        for (final row in prodRows) {
+          await _db.into(_db.products).insertOnConflictUpdate(
+                ProductsCompanion(
+                  id: Value(row['id'] as String),
+                  categoryId: Value(row['category_id'] as String?),
+                  name: Value((row['name'] as String?) ?? ''),
+                  barcode: Value(row['barcode'] as String?),
+                  unit: Value((row['unit'] as String?) ?? 'pcs'),
+                  costPrice: Value(_toDouble(row['cost_price'])),
+                  sellingPrice: Value(_toDouble(row['selling_price'])),
+                  stockQty: Value(_toDouble(row['stock_qty'])),
+                  lowStockAlert: Value(_toDouble(row['low_stock_alert'], 5.0)),
+                  isActive: Value(_toBool(row['is_active'], true)),
+                  updatedAt: Value(_toDateTime(row['updated_at'])),
+                  isSynced: const Value(true),
+                ),
+              );
+        }
+
+        for (final row in custRows) {
+          await _db.into(_db.customers).insertOnConflictUpdate(
+                CustomersCompanion(
+                  id: Value(row['id'] as String),
+                  name: Value((row['name'] as String?) ?? ''),
+                  phone: Value(row['phone'] as String?),
+                  creditBalance: Value(_toDouble(row['credit_balance'])),
+                  createdAt: Value(_toDateTime(row['created_at'])),
+                  isSynced: const Value(true),
+                ),
+              );
+        }
+
+        for (final row in saleRows) {
+          await _db.into(_db.sales).insertOnConflictUpdate(
+                SalesCompanion(
+                  id: Value(row['id'] as String),
+                  billNumber: Value((row['bill_number'] as String?) ?? ''),
+                  customerId: Value(row['customer_id'] as String?),
+                  subtotal: Value(_toDouble(row['subtotal'])),
+                  discount: Value(_toDouble(row['discount'])),
+                  totalAmount: Value(_toDouble(row['total_amount'])),
+                  paidAmount: Value(_toDouble(row['paid_amount'])),
+                  paymentMethod:
+                      Value((row['payment_method'] as String?) ?? 'cash'),
+                  status: Value((row['status'] as String?) ?? 'completed'),
+                  createdAt: Value(_toDateTime(row['created_at'])),
+                  isSynced: const Value(true),
+                ),
+              );
+        }
+
+        for (final row in itemRows) {
+          await _db.into(_db.saleItems).insertOnConflictUpdate(
+                SaleItemsCompanion(
+                  id: Value(row['id'] as String),
+                  saleId: Value(row['sale_id'] as String),
+                  productId: Value(row['product_id'] as String?),
+                  productName: Value((row['product_name'] as String?) ?? ''),
+                  unitPrice: Value(_toDouble(row['unit_price'])),
+                  costPrice: Value(_toDouble(row['cost_price'])),
+                  qty: Value(_toDouble(row['qty'])),
+                  totalPrice: Value(_toDouble(row['total_price'])),
+                  isSynced: const Value(true),
+                ),
+              );
+        }
+
+        for (final row in payRows) {
+          await _db.into(_db.creditPayments).insertOnConflictUpdate(
+                CreditPaymentsCompanion(
+                  id: Value(row['id'] as String),
+                  customerId: Value(row['customer_id'] as String),
+                  amount: Value(_toDouble(row['amount'])),
+                  note: Value(row['note'] as String?),
+                  createdAt: Value(_toDateTime(row['created_at'])),
+                  isSynced: const Value(true),
+                ),
+              );
+        }
+      });
+
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _kLastRestoreAt,
+          DateTime.now().toIso8601String(),
+        );
+      } catch (_) {}
+
+      return SyncSummary(
+        categories: catRows.length,
+        products: prodRows.length,
+        customers: custRows.length,
+        sales: saleRows.length,
+        saleItems: itemRows.length,
+        creditPayments: payRows.length,
+      );
+    } finally {
+      _isBusy = false;
+    }
+  }
+
+  Future<int> _syncCategories(String userId, {required bool forceAll}) async {
+    final query = _db.select(_db.categories);
+    if (!forceAll) query.where((t) => t.isSynced.equals(false));
+    final rows = await query.get();
+
+    for (final c in rows) {
       await _supabase.from('categories').upsert({
         'id': c.id,
         'user_id': userId,
@@ -50,14 +312,15 @@ class SyncService {
         const CategoriesCompanion(isSynced: Value(true)),
       );
     }
+    return rows.length;
   }
 
-  Future<void> _syncProducts(String userId) async {
-    final unsynced = await (_db.select(_db.products)
-          ..where((t) => t.isSynced.equals(false)))
-        .get();
+  Future<int> _syncProducts(String userId, {required bool forceAll}) async {
+    final query = _db.select(_db.products);
+    if (!forceAll) query.where((t) => t.isSynced.equals(false));
+    final rows = await query.get();
 
-    for (final p in unsynced) {
+    for (final p in rows) {
       await _supabase.from('products').upsert({
         'id': p.id,
         'user_id': userId,
@@ -77,14 +340,15 @@ class SyncService {
         const ProductsCompanion(isSynced: Value(true)),
       );
     }
+    return rows.length;
   }
 
-  Future<void> _syncCustomers(String userId) async {
-    final unsynced = await (_db.select(_db.customers)
-          ..where((t) => t.isSynced.equals(false)))
-        .get();
+  Future<int> _syncCustomers(String userId, {required bool forceAll}) async {
+    final query = _db.select(_db.customers);
+    if (!forceAll) query.where((t) => t.isSynced.equals(false));
+    final rows = await query.get();
 
-    for (final c in unsynced) {
+    for (final c in rows) {
       await _supabase.from('customers').upsert({
         'id': c.id,
         'user_id': userId,
@@ -98,14 +362,15 @@ class SyncService {
         const CustomersCompanion(isSynced: Value(true)),
       );
     }
+    return rows.length;
   }
 
-  Future<void> _syncSales(String userId) async {
-    final unsynced = await (_db.select(_db.sales)
-          ..where((t) => t.isSynced.equals(false)))
-        .get();
+  Future<int> _syncSales(String userId, {required bool forceAll}) async {
+    final query = _db.select(_db.sales);
+    if (!forceAll) query.where((t) => t.isSynced.equals(false));
+    final rows = await query.get();
 
-    for (final s in unsynced) {
+    for (final s in rows) {
       await _supabase.from('sales').upsert({
         'id': s.id,
         'user_id': userId,
@@ -124,14 +389,15 @@ class SyncService {
         const SalesCompanion(isSynced: Value(true)),
       );
     }
+    return rows.length;
   }
 
-  Future<void> _syncSaleItems(String userId) async {
-    final unsynced = await (_db.select(_db.saleItems)
-          ..where((t) => t.isSynced.equals(false)))
-        .get();
+  Future<int> _syncSaleItems(String userId, {required bool forceAll}) async {
+    final query = _db.select(_db.saleItems);
+    if (!forceAll) query.where((t) => t.isSynced.equals(false));
+    final rows = await query.get();
 
-    for (final item in unsynced) {
+    for (final item in rows) {
       await _supabase.from('sale_items').upsert({
         'id': item.id,
         'user_id': userId,
@@ -147,14 +413,18 @@ class SyncService {
       await (_db.update(_db.saleItems)..where((t) => t.id.equals(item.id)))
           .write(const SaleItemsCompanion(isSynced: Value(true)));
     }
+    return rows.length;
   }
 
-  Future<void> _syncCreditPayments(String userId) async {
-    final unsynced = await (_db.select(_db.creditPayments)
-          ..where((t) => t.isSynced.equals(false)))
-        .get();
+  Future<int> _syncCreditPayments(
+    String userId, {
+    required bool forceAll,
+  }) async {
+    final query = _db.select(_db.creditPayments);
+    if (!forceAll) query.where((t) => t.isSynced.equals(false));
+    final rows = await query.get();
 
-    for (final cp in unsynced) {
+    for (final cp in rows) {
       await _supabase.from('credit_payments').upsert({
         'id': cp.id,
         'user_id': userId,
@@ -167,6 +437,26 @@ class SyncService {
       await (_db.update(_db.creditPayments)..where((t) => t.id.equals(cp.id)))
           .write(const CreditPaymentsCompanion(isSynced: Value(true)));
     }
+    return rows.length;
+  }
+
+  static double _toDouble(dynamic value, [double fallback = 0.0]) {
+    if (value == null) return fallback;
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value) ?? fallback;
+    return fallback;
+  }
+
+  static DateTime _toDateTime(dynamic value) {
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
+    return DateTime.now();
+  }
+
+  static bool _toBool(dynamic value, [bool fallback = true]) {
+    if (value is bool) return value;
+    if (value is int) return value != 0;
+    return fallback;
   }
 }
 
@@ -174,4 +464,8 @@ final syncServiceProvider = Provider<SyncService>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final supabase = ref.watch(supabaseClientProvider);
   return SyncService(db, supabase);
+});
+
+final syncStatusProvider = FutureProvider.autoDispose<SyncStatusInfo>((ref) {
+  return ref.watch(syncServiceProvider).getStatus();
 });

@@ -49,11 +49,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     setState(() => _isSyncing = true);
 
     try {
-      await ref.read(syncServiceProvider).syncAll();
+      final summary = await ref.read(syncServiceProvider).syncAll();
+      ref.invalidate(syncStatusProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Sync completed successfully!'),
+          SnackBar(
+            content: Text(
+              summary.totalCount == 0
+                  ? 'All data is already backed up!'
+                  : 'Backup completed: ${summary.shortSummary}',
+            ),
             backgroundColor: AppTheme.primaryGreen,
           ),
         );
@@ -158,6 +163,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final cart = ref.watch(cartProvider);
     final isOnline = ref.watch(isOnlineProvider);
     final shopSettings = ref.watch(shopSettingsProvider);
+    final pendingSyncCount = ref.watch(syncStatusProvider).maybeWhen(
+          data: (s) => s.pendingCount,
+          orElse: () => 0,
+        );
 
     final cartQtyById = <String, double>{
       for (final item in cart.items) item.productId: item.qty,
@@ -230,7 +239,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       _isSyncing
                           ? 'Syncing'
                           : isOnline
-                              ? 'Sync'
+                              ? (pendingSyncCount > 0
+                                  ? 'Sync ($pendingSyncCount)'
+                                  : 'Synced')
                               : 'Offline',
                       style: TextStyle(
                         fontSize: 12,
@@ -873,6 +884,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
 
       if (mounted && billNo != null) {
         ref.invalidate(dailyReportProvider);
+        ref.invalidate(syncStatusProvider);
 
         final shopSettings = ref.read(shopSettingsProvider);
         bool printed = false;

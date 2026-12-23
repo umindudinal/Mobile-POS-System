@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/services/sync_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/providers/auth_provider.dart';
@@ -64,6 +65,8 @@ class _MainShellState extends ConsumerState<_MainShell> {
     });
     if (index == 3) {
       ref.invalidate(dailyReportProvider);
+    } else if (index == 4) {
+      ref.invalidate(syncStatusProvider);
     }
   }
 

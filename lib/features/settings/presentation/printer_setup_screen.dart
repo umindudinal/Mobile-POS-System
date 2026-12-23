@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import '../../../core/services/printer_service.dart';
 import '../../../core/services/receipt_builder.dart';
 import '../../../core/theme/app_theme.dart';
@@ -15,7 +14,7 @@ class PrinterSetupScreen extends ConsumerStatefulWidget {
 }
 
 class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
-  List<BluetoothInfo> _devices = [];
+  List<PrinterDevice> _devices = [];
   bool _isLoading = false;
   bool _isTestingPrint = false;
   bool _bluetoothEnabled = true;
@@ -30,6 +29,18 @@ class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
   }
 
   Future<void> _loadPrinters() async {
+    if (!PrinterService.isSupported) {
+      if (mounted) {
+        setState(() {
+          _bluetoothEnabled = false;
+          _isConnected = false;
+          _devices = [];
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+
     setState(() => _isLoading = true);
     final enabled = await PrinterService.isBluetoothEnabled();
     final connected = await PrinterService.isConnected();
@@ -57,15 +68,15 @@ class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
     }
   }
 
-  Future<void> _connectToPrinter(BluetoothInfo device) async {
+  Future<void> _connectToPrinter(PrinterDevice device) async {
     setState(() => _isLoading = true);
-    final success = await PrinterService.connect(device.macAdress);
+    final success = await PrinterService.connect(device.macAddress);
 
     if (mounted) {
       setState(() {
         _isLoading = false;
         _isConnected = success;
-        _connectedMac = success ? device.macAdress : null;
+        _connectedMac = success ? device.macAddress : null;
         _connectedName = success ? device.name : null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -215,15 +226,18 @@ class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  !_bluetoothEnabled
-                                      ? 'Bluetooth OFF'
-                                      : _isConnected
-                                          ? 'Printer Connected'
-                                          : 'No Printer Connected',
+                                  !PrinterService.isSupported
+                                      ? 'Web Browser Mode'
+                                      : !_bluetoothEnabled
+                                          ? 'Bluetooth OFF'
+                                          : _isConnected
+                                              ? 'Printer Connected'
+                                              : 'No Printer Connected',
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
-                                    color: !_bluetoothEnabled
+                                    color: !PrinterService.isSupported ||
+                                            !_bluetoothEnabled
                                         ? AppTheme.warningFg
                                         : _isConnected
                                             ? AppTheme.primaryDark
@@ -232,12 +246,14 @@ class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  !_bluetoothEnabled
-                                      ? 'කරුණාකර phone එකේ Bluetooth ON කරලා Refresh ඔබන්න.'
-                                      : _isConnected
-                                          ? (_connectedName ??
-                                              'Ready to print ${shopSettings.paperWidthMm}mm receipts')
-                                          : 'පහත Paired list එකෙන් ඔබේ thermal printer එක තෝරන්න.',
+                                  !PrinterService.isSupported
+                                      ? 'Bluetooth thermal printing වැඩ කරන්නේ Android / Windows app එකේ පමණි.'
+                                      : !_bluetoothEnabled
+                                          ? 'කරුණාකර phone එකේ Bluetooth ON කරලා Refresh ඔබන්න.'
+                                          : _isConnected
+                                              ? (_connectedName ??
+                                                  'Ready to print ${shopSettings.paperWidthMm}mm receipts')
+                                              : 'පහත Paired list එකෙන් ඔබේ thermal printer එක තෝරන්න.',
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     color: AppTheme.textSecondary,
@@ -366,7 +382,7 @@ class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
                 else
                   ..._devices.map((device) {
                     final isThisConnected =
-                        _isConnected && _connectedMac == device.macAdress;
+                        _isConnected && _connectedMac == device.macAddress;
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Card(
@@ -408,7 +424,7 @@ class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
                             ),
                           ),
                           subtitle: Text(
-                            device.macAdress,
+                            device.macAddress,
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppTheme.textSecondary,

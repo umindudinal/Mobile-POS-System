@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -110,6 +111,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
       );
 
       ref.invalidate(dailyReportProvider);
+      ref.invalidate(syncStatusProvider);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

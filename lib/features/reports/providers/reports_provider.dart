@@ -71,3 +71,8 @@ final dailyReportProvider = FutureProvider.autoDispose<DailyReportData>((ref) as
     lowStockProducts: lowStock,
   );
 });
+
+final salesHistoryProvider = StreamProvider<List<Sale>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.salesDao.watchAllSales();
+});

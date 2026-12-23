@@ -10,6 +10,7 @@ import 'package:pos_system/features/billing/presentation/widgets/weight_input_di
 import 'package:pos_system/features/billing/providers/cart_provider.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
 import 'package:pos_system/features/products/providers/product_list_provider.dart';
+import 'package:pos_system/features/reports/presentation/bill_history_screen.dart';
 import 'package:pos_system/features/reports/providers/reports_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -216,5 +217,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(returnedQty, closeTo(0.5, 1e-6));
+  });
+
+  testWidgets('BillHistoryScreen renders empty state cleanly', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          salesHistoryProvider.overrideWith((ref) => Stream.value(const [])),
+          customersListProvider.overrideWith((ref) => Stream.value(const [])),
+        ],
+        child: const MaterialApp(
+          home: BillHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bill History (පරණ බිල්)'), findsOneWidget);
+    expect(find.text('0 Bills'), findsOneWidget);
+    expect(find.text('තවම බිල් කිසිවක් නෑ'), findsOneWidget);
   });
 }

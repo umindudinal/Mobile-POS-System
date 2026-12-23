@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/database/sample_products_seeder.dart';
@@ -8,7 +7,6 @@ import '../../../core/network/connectivity_provider.dart';
 import '../../../core/services/printer_service.dart';
 import '../../../core/services/receipt_builder.dart';
 import '../../../core/services/sync_service.dart';
-import '../../../core/services/web_receipt_printer.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/scale_barcode_parser.dart';
@@ -25,6 +23,7 @@ import '../../settings/providers/shop_settings_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/checkout_provider.dart';
 import 'barcode_scanner_sheet.dart';
+import 'widgets/bill_receipt_dialog.dart';
 import 'widgets/weight_input_dialog.dart';
 
 enum _BillingFilter { all, inStock, lowStock, weighted }
@@ -63,8 +62,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             backgroundColor: AppTheme.primaryGreen,
             content: Text(
               count > 0
-                  ? 'Sample භාණ්ඩ $count ක් Store එකට add කළා!'
-                  : 'සියලුම Sample භාණ්ඩ දැනටමත් Store එකේ තියෙනවා.',
+                  ? 'Sample à¶·à·à¶«à·Šà¶© $count à¶šà·Š Store à¶‘à¶šà¶§ add à¶šà·…à·!'
+                  : 'à·ƒà·’à¶ºà¶½à·”à¶¸ Sample à¶·à·à¶«à·Šà¶© à¶¯à·à¶±à¶§à¶¸à¶­à·Š Store à¶‘à¶šà·š à¶­à·’à¶ºà·™à¶±à·€à·.',
             ),
           ),
         );
@@ -74,7 +73,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.dangerFg,
-            content: Text('Sample products add කරන්න බැරි වුණා: $e'),
+            content: Text('Sample products add à¶šà¶»à¶±à·Šà¶± à¶¶à·à¶»à·’ à·€à·”à¶«à·: $e'),
           ),
         );
       }
@@ -167,7 +166,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           SnackBar(
             backgroundColor: AppTheme.warningFg,
             content: Text(
-              'Scale PLU ${scale.pluCode} (${scale.grams}g) සඳහා භාණ්ඩයක් හමුවුණේ නෑ.',
+              'Scale PLU ${scale.pluCode} (${scale.grams}g) à·ƒà¶³à·„à· à¶·à·à¶«à·Šà¶©à¶ºà¶šà·Š à·„à¶¸à·”à·€à·”à¶«à·š à¶±à·‘.',
             ),
           ),
         );
@@ -178,7 +177,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (showNotFoundMessage) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Barcode එකට ගැලපෙන භාණ්ඩයක් නෑ: $code'),
+          content: Text('Barcode à¶‘à¶šà¶§ à¶œà·à¶½à¶´à·™à¶± à¶·à·à¶«à·Šà¶©à¶ºà¶šà·Š à¶±à·‘: $code'),
           action: SnackBarAction(
             label: 'Add New',
             textColor: Colors.amberAccent,
@@ -200,7 +199,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppTheme.dangerFg,
-          content: Text('${product.name} stock ඉවරයි (Out of Stock)!'),
+          content: Text('${product.name} stock à¶‰à·€à¶»à¶ºà·’ (Out of Stock)!'),
         ),
       );
       return;
@@ -221,7 +220,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         SnackBar(
           backgroundColor: AppTheme.warningFg,
           content: Text(
-            '${product.name} උපරිම stock (${_formatQty(product.stockQty, product.unit)} ${product.unit}) ඉක්මවිය නොහැක.',
+            '${product.name} à¶‹à¶´à¶»à·’à¶¸ stock (${_formatQty(product.stockQty, product.unit)} ${product.unit}) à¶‰à¶šà·Šà¶¸à·€à·’à¶º à¶±à·œà·„à·à¶š.',
           ),
         ),
       );
@@ -233,7 +232,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         backgroundColor: AppTheme.primaryGreen,
         duration: const Duration(seconds: 2),
         content: Text(
-          'Added: ${product.name} (${_formatQty(qty, product.unit)} ${product.unit}) • ${CurrencyFormatter.format(qty * product.sellingPrice)}',
+          'Added: ${product.name} (${_formatQty(qty, product.unit)} ${product.unit}) â€¢ ${CurrencyFormatter.format(qty * product.sellingPrice)}',
         ),
       ),
     );
@@ -244,7 +243,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppTheme.dangerFg,
-          content: Text('${product.name} stock ඉවරයි (Out of Stock)!'),
+          content: Text('${product.name} stock à¶‰à·€à¶»à¶ºà·’ (Out of Stock)!'),
         ),
       );
       return;
@@ -258,7 +257,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         SnackBar(
           backgroundColor: AppTheme.warningFg,
           content: Text(
-            '${product.name} උපරිම stock ප්‍රමාණය (${_formatQty(product.stockQty, product.unit)} ${product.unit}) දැනටමත් Cart එකේ තියෙනවා.',
+            '${product.name} à¶‹à¶´à¶»à·’à¶¸ stock à¶´à·Šâ€à¶»à¶¸à·à¶«à¶º (${_formatQty(product.stockQty, product.unit)} ${product.unit}) à¶¯à·à¶±à¶§à¶¸à¶­à·Š Cart à¶‘à¶šà·š à¶­à·’à¶ºà·™à¶±à·€à·.',
           ),
         ),
       );
@@ -284,7 +283,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         SnackBar(
           backgroundColor: AppTheme.warningFg,
           content: Text(
-            '${product.name} ඉතිරි stock ප්‍රමාණය ප්‍රමාණවත් නෑ.',
+            '${product.name} à¶‰à¶­à·’à¶»à·’ stock à¶´à·Šâ€à¶»à¶¸à·à¶«à¶º à¶´à·Šâ€à¶»à¶¸à·à¶«à·€à¶­à·Š à¶±à·‘.',
           ),
         ),
       );
@@ -306,7 +305,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         SnackBar(
           backgroundColor: AppTheme.warningFg,
           content: Text(
-            '${product.name} උපරිම stock (${_formatQty(product.stockQty, product.unit)} ${product.unit}) ඉක්මවිය නොහැක.',
+            '${product.name} à¶‹à¶´à¶»à·’à¶¸ stock (${_formatQty(product.stockQty, product.unit)} ${product.unit}) à¶‰à¶šà·Šà¶¸à·€à·’à¶º à¶±à·œà·„à·à¶š.',
           ),
         ),
       );
@@ -325,7 +324,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
     await showDialog<void>(
       context: context,
-      builder: (_) => _BillCompletedDialog(
+      builder: (_) => BillReceiptDialog(
         shopSettings: completed.shopSettings,
         billNumber: completed.billNumber,
         createdAt: completed.createdAt,
@@ -337,41 +336,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         paymentMethod: completed.paymentMethod,
         customerName: completed.customerName,
         printed: completed.printed,
-        onPrint: () async {
-          if (PrinterService.isSupported) {
-            final bytes = await ReceiptBuilder.buildGroceryReceipt(
-              shopName: completed.shopSettings.shopName,
-              shopAddress: completed.shopSettings.shopAddress,
-              shopPhone: completed.shopSettings.shopPhone,
-              billNumber: completed.billNumber,
-              items: completed.items,
-              subtotal: completed.subtotal,
-              discount: completed.discount,
-              totalAmount: completed.totalAmount,
-              paidAmount: completed.paidAmount,
-              paymentMethod: completed.paymentMethod,
-              footerMessage: completed.shopSettings.receiptFooter,
-              paperSize: completed.shopSettings.paperSize,
-            );
-            return PrinterService.printBytes(bytes);
-          }
-          return printReceiptInBrowser(
-            shopName: completed.shopSettings.shopName,
-            shopAddress: completed.shopSettings.shopAddress,
-            shopPhone: completed.shopSettings.shopPhone,
-            billNumber: completed.billNumber,
-            createdAt: completed.createdAt,
-            items: completed.items,
-            subtotal: completed.subtotal,
-            discount: completed.discount,
-            totalAmount: completed.totalAmount,
-            paidAmount: completed.paidAmount,
-            paymentMethod: completed.paymentMethod,
-            footerMessage: completed.shopSettings.receiptFooter,
-            paperWidthMm: completed.shopSettings.paperWidthMm,
-            customerName: completed.customerName,
-          );
-        },
       ),
     );
   }
@@ -522,7 +486,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       child: TextField(
                         controller: _searchCtrl,
                         decoration: InputDecoration(
-                          hintText: 'භාණ්ඩය හෝ Barcode සොයන්න...',
+                          hintText: 'à¶·à·à¶«à·Šà¶©à¶º à·„à· Barcode à·ƒà·œà¶ºà¶±à·Šà¶±...',
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: _searchQuery.isNotEmpty
                               ? IconButton(
@@ -616,7 +580,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => EmptyState(
                 icon: Icons.error_outline_rounded,
-                title: 'දත්ත load කරන්න බැරි වුණා',
+                title: 'à¶¯à¶­à·Šà¶­ load à¶šà¶»à¶±à·Šà¶± à¶¶à·à¶»à·’ à·€à·”à¶«à·',
                 subtitle: '$e',
               ),
               data: (products) {
@@ -644,9 +608,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 if (products.isEmpty) {
                   return EmptyState(
                     icon: Icons.inventory_2_outlined,
-                    title: 'තවම භාණ්ඩ එකතු කරලා නෑ',
+                    title: 'à¶­à·€à¶¸ à¶·à·à¶«à·Šà¶© à¶‘à¶šà¶­à·” à¶šà¶»à¶½à· à¶±à·‘',
                     subtitle:
-                        'බිල් දාන්න පටන් ගන්න මුලින්ම ඔබේ කඩේ භාණ්ඩ එකතු කරන්න.',
+                        'à¶¶à·’à¶½à·Š à¶¯à·à¶±à·Šà¶± à¶´à¶§à¶±à·Š à¶œà¶±à·Šà¶± à¶¸à·”à¶½à·’à¶±à·Šà¶¸ à¶”à¶¶à·š à¶šà¶©à·š à¶·à·à¶«à·Šà¶© à¶‘à¶šà¶­à·” à¶šà¶»à¶±à·Šà¶±.',
                     actionLabel: 'Add First Product',
                     actionIcon: Icons.add_rounded,
                     onAction: () {
@@ -668,8 +632,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 if (filtered.isEmpty) {
                   return EmptyState(
                     icon: Icons.search_off_rounded,
-                    title: 'ගැලපෙන භාණ්ඩ හමුවුණේ නෑ',
-                    subtitle: 'වෙනත් නමක් හෝ filter එකක් තෝරලා බලන්න.',
+                    title: 'à¶œà·à¶½à¶´à·™à¶± à¶·à·à¶«à·Šà¶© à·„à¶¸à·”à·€à·”à¶«à·š à¶±à·‘',
+                    subtitle: 'à·€à·™à¶±à¶­à·Š à¶±à¶¸à¶šà·Š à·„à· filter à¶‘à¶šà¶šà·Š à¶­à·à¶»à¶½à· à¶¶à¶½à¶±à·Šà¶±.',
                     actionLabel: 'Clear Filter',
                     actionIcon: Icons.refresh_rounded,
                     onAction: () {
@@ -1081,7 +1045,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
           SnackBar(
             backgroundColor: AppTheme.warningFg,
             content: Text(
-              'උපරිම stock (${_formatQty(item.maxStock, item.unit)} ${item.unit}) ඉක්මවිය නොහැක.',
+              'à¶‹à¶´à¶»à·’à¶¸ stock (${_formatQty(item.maxStock, item.unit)} ${item.unit}) à¶‰à¶šà·Šà¶¸à·€à·’à¶º à¶±à·œà·„à·à¶š.',
             ),
           ),
         );
@@ -1102,7 +1066,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
     if (_paymentMethod == 'credit' && _selectedCustomerId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('කරුණාකර Customer කෙනෙක් තෝරන්න.'),
+          content: Text('à¶šà¶»à·”à¶«à·à¶šà¶» Customer à¶šà·™à¶±à·™à¶šà·Š à¶­à·à¶»à¶±à·Šà¶±.'),
           backgroundColor: AppTheme.dangerFg,
         ),
       );
@@ -1116,7 +1080,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         enteredCash < totalToPrint) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('ලැබුණු මුදල මුළු බිල් මුදලට වඩා අඩුයි.'),
+          content: Text('à¶½à·à¶¶à·”à¶«à·” à¶¸à·”à¶¯à¶½ à¶¸à·”à·…à·” à¶¶à·’à¶½à·Š à¶¸à·”à¶¯à¶½à¶§ à·€à¶©à· à¶…à¶©à·”à¶ºà·’.'),
           backgroundColor: AppTheme.dangerFg,
         ),
       );
@@ -1146,7 +1110,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.dangerFg,
-            content: Text('බිල් save කරන්න බැරි වුණා: ${err ?? 'Unknown error'}'),
+            content: Text('à¶¶à·’à¶½à·Š save à¶šà¶»à¶±à·Šà¶± à¶¶à·à¶»à·’ à·€à·”à¶«à·: ${err ?? 'Unknown error'}'),
           ),
         );
         return;
@@ -1214,7 +1178,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.dangerFg,
-            content: Text('Checkout දෝෂයක්: $e'),
+            content: Text('Checkout à¶¯à·à·‚à¶ºà¶šà·Š: $e'),
           ),
         );
       }
@@ -1307,8 +1271,8 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                 child: cart.items.isEmpty
                     ? const EmptyState(
                         icon: Icons.shopping_cart_outlined,
-                        title: 'Cart එක හිස්',
-                        subtitle: 'බිල් දාන්න භාණ්ඩ තෝරන්න.',
+                        title: 'Cart à¶‘à¶š à·„à·’à·ƒà·Š',
+                        subtitle: 'à¶¶à·’à¶½à·Š à¶¯à·à¶±à·Šà¶± à¶·à·à¶«à·Šà¶© à¶­à·à¶»à¶±à·Šà¶±.',
                       )
                     : ListView(
                         controller: scrollController,
@@ -1338,7 +1302,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                             const SizedBox(height: 3),
                                             Text(
                                               '${CurrencyFormatter.format(item.unitPrice)} / ${item.unit}'
-                                              '${item.maxStock.isFinite ? ' • Stock: ${_formatQty(item.maxStock, item.unit)}' : ''}',
+                                              '${item.maxStock.isFinite ? ' â€¢ Stock: ${_formatQty(item.maxStock, item.unit)}' : ''}',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 color: item.isAtMaxStock
@@ -1416,7 +1380,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                                         backgroundColor:
                                                             AppTheme.warningFg,
                                                         content: Text(
-                                                          'උපරිම stock (${_formatQty(item.maxStock, item.unit)} ${item.unit}) පසු කළ නොහැක.',
+                                                          'à¶‹à¶´à¶»à·’à¶¸ stock (${_formatQty(item.maxStock, item.unit)} ${item.unit}) à¶´à·ƒà·” à¶šà·… à¶±à·œà·„à·à¶š.',
                                                         ),
                                                       ),
                                                     );
@@ -1529,7 +1493,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                     setState(() => _showDiscountField = true),
                                 icon: const Icon(Icons.local_offer_outlined,
                                     size: 18),
-                                label: const Text('Add Discount (වට්ටමක් දෙන්න)'),
+                                label: const Text('Add Discount (à·€à¶§à·Šà¶§à¶¸à¶šà·Š à¶¯à·™à¶±à·Šà¶±)'),
                               ),
                             )
                           else
@@ -1585,12 +1549,12 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                               segments: const [
                                 ButtonSegment(
                                   value: 'cash',
-                                  label: Text('Cash (මුදල්)'),
+                                  label: Text('Cash (à¶¸à·”à¶¯à¶½à·Š)'),
                                   icon: Icon(Icons.payments_outlined),
                                 ),
                                 ButtonSegment(
                                   value: 'credit',
-                                  label: Text('Credit (ණයට)'),
+                                  label: Text('Credit (à¶«à¶ºà¶§)'),
                                   icon: Icon(Icons.menu_book_outlined),
                                 ),
                               ],
@@ -1617,7 +1581,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                               ),
                               decoration: InputDecoration(
                                 labelText:
-                                    'Cash Received / ලැබුණු මුදල (Optional)',
+                                    'Cash Received / à¶½à·à¶¶à·”à¶«à·” à¶¸à·”à¶¯à¶½ (Optional)',
                                 hintText:
                                     'Exact: ${cart.totalAmount.toStringAsFixed(2)}',
                                 prefixIcon:
@@ -1684,7 +1648,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         const Text(
-                                          'මුලින්ම ණය පොතට Customer කෙනෙක් එකතු කරන්න.',
+                                          'à¶¸à·”à¶½à·’à¶±à·Šà¶¸ à¶«à¶º à¶´à·œà¶­à¶§ Customer à¶šà·™à¶±à·™à¶šà·Š à¶‘à¶šà¶­à·” à¶šà¶»à¶±à·Šà¶±.',
                                           style: TextStyle(
                                             color: AppTheme.warningFg,
                                             fontWeight: FontWeight.w600,
@@ -1759,7 +1723,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                         ),
                         const SizedBox(height: 4),
                         _BillSummaryRow(
-                          label: 'Discount (වට්ටම)',
+                          label: 'Discount (à·€à¶§à·Šà¶§à¶¸)',
                           value: '-${CurrencyFormatter.format(cart.discount)}',
                           labelColor: AppTheme.dangerFg,
                           valueColor: AppTheme.dangerFg,
@@ -1770,7 +1734,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
-                            'Total (මුළු මුදල)',
+                            'Total (à¶¸à·”à·…à·” à¶¸à·”à¶¯à¶½)',
                             style: TextStyle(
                               fontSize: 16.5,
                               fontWeight: FontWeight.w800,
@@ -1795,7 +1759,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                         ),
                         if (_paymentMethod == 'cash') ...[
                           _BillSummaryRow(
-                            label: 'Cash Given (දුන් මුදල)',
+                            label: 'Cash Given (à¶¯à·”à¶±à·Š à¶¸à·”à¶¯à¶½)',
                             value: enteredCash == null
                                 ? '${CurrencyFormatter.format(effectivePaid)} (Exact)'
                                 : CurrencyFormatter.format(effectivePaid),
@@ -1817,8 +1781,8 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                               children: [
                                 Text(
                                   isCashShort
-                                      ? 'Short by (මදි මුදල)'
-                                      : 'Balance (ඉතිරි මුදල)',
+                                      ? 'Short by (à¶¸à¶¯à·’ à¶¸à·”à¶¯à¶½)'
+                                      : 'Balance (à¶‰à¶­à·’à¶»à·’ à¶¸à·”à¶¯à¶½)',
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
@@ -1857,7 +1821,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 const Text(
-                                  'Credit Due (ණයට)',
+                                  'Credit Due (à¶«à¶ºà¶§)',
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
@@ -1908,7 +1872,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                 ? 'Saving Bill...'
                                 : _paymentMethod == 'cash'
                                     ? 'Complete Cash Sale'
-                                    : 'Save Credit Bill (ණයට)',
+                                    : 'Save Credit Bill (à¶«à¶ºà¶§)',
                           ),
                         ),
                       ),
@@ -1994,399 +1958,4 @@ class _CompletedBillData {
     required this.printed,
     this.customerName,
   });
-}
-
-class _BillCompletedDialog extends StatefulWidget {
-  final ShopSettings shopSettings;
-  final String billNumber;
-  final DateTime createdAt;
-  final List<CartItem> items;
-  final double subtotal;
-  final double discount;
-  final double totalAmount;
-  final double paidAmount;
-  final String paymentMethod;
-  final String? customerName;
-  final bool printed;
-  final Future<bool> Function() onPrint;
-
-  const _BillCompletedDialog({
-    required this.shopSettings,
-    required this.billNumber,
-    required this.createdAt,
-    required this.items,
-    required this.subtotal,
-    required this.discount,
-    required this.totalAmount,
-    required this.paidAmount,
-    required this.paymentMethod,
-    required this.printed,
-    required this.onPrint,
-    this.customerName,
-  });
-
-  @override
-  State<_BillCompletedDialog> createState() => _BillCompletedDialogState();
-}
-
-class _BillCompletedDialogState extends State<_BillCompletedDialog> {
-  bool _printing = false;
-
-  String _formatQty(double qty, String unit) {
-    if (unit == 'pcs' || qty == qty.roundToDouble()) {
-      return qty.toStringAsFixed(0);
-    }
-    return qty.toStringAsFixed(2);
-  }
-
-  Future<void> _handlePrint() async {
-    if (_printing) return;
-    setState(() => _printing = true);
-    try {
-      final ok = await widget.onPrint();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: ok ? AppTheme.primaryGreen : AppTheme.dangerFg,
-            content: Text(
-              ok
-                  ? (PrinterService.isSupported
-                      ? 'Bill sent to printer!'
-                      : 'Print window opened!')
-                  : (PrinterService.isSupported
-                      ? 'Printer connect කරලා නෑ. Settings → Bluetooth Printer බලන්න.'
-                      : 'Browser pop-up blocked. Please allow pop-ups to print.'),
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _printing = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isCash = widget.paymentMethod == 'cash';
-    final balance = isCash ? (widget.paidAmount - widget.totalAmount) : 0.0;
-    final dateStr = DateFormat('yyyy-MM-dd hh:mm a').format(widget.createdAt);
-    final shop = widget.shopSettings;
-
-    return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-      contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      title: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: AppTheme.primaryLight,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.receipt_long_rounded,
-              color: AppTheme.primaryGreen,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.printed ? 'Bill Saved & Printed' : 'Bill Receipt',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-                Text(
-                  isCash ? 'Cash Sale Completed' : 'Credit Sale Saved',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.primaryGreen,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: 320,
-        child: SingleChildScrollView(
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFCFBF7),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppTheme.borderSubtle),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: DefaultTextStyle(
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 12,
-                color: Color(0xFF1F2937),
-                height: 1.4,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Shop Header
-                  Text(
-                    shop.shopName,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (shop.shopAddress.trim().isNotEmpty)
-                    Text(
-                      shop.shopAddress.trim(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11.5),
-                    ),
-                  if (shop.shopPhone.trim().isNotEmpty)
-                    Text(
-                      'Tel: ${shop.shopPhone.trim()}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11.5),
-                    ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(height: 1, color: Color(0xFF9CA3AF)),
-                  ),
-
-                  // Bill Meta
-                  Text('Bill: ${widget.billNumber}'),
-                  Text('Date: $dateStr'),
-                  Text('Pay : ${widget.paymentMethod.toUpperCase()}'),
-                  if (widget.customerName != null &&
-                      widget.customerName!.isNotEmpty)
-                    Text('Cust: ${widget.customerName}'),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(height: 1, color: Color(0xFF9CA3AF)),
-                  ),
-
-                  // Column Header
-                  const Row(
-                    children: [
-                      Expanded(
-                        flex: 5,
-                        child: Text(
-                          'Item',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 44,
-                        child: Text(
-                          'Qty',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 78,
-                        child: Text(
-                          'Total',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-
-                  // Line Items
-                  ...widget.items.map((item) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.name,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 5,
-                                child: Text(
-                                  '@ ${item.unitPrice.toStringAsFixed(2)}/${item.unit}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Color(0xFF4B5563),
-                                  ),
-                                ),
-                              ),
-                              SizedBox(
-                                width: 44,
-                                child: Text(
-                                  _formatQty(item.qty, item.unit),
-                                  textAlign: TextAlign.right,
-                                ),
-                              ),
-                              SizedBox(
-                                width: 78,
-                                child: Text(
-                                  item.totalPrice.toStringAsFixed(2),
-                                  textAlign: TextAlign.right,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(height: 1, color: Color(0xFF9CA3AF)),
-                  ),
-
-                  // Totals
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Subtotal'),
-                      Text(CurrencyFormatter.format(widget.subtotal)),
-                    ],
-                  ),
-                  if (widget.discount > 0)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Discount',
-                          style: TextStyle(color: AppTheme.dangerFg),
-                        ),
-                        Text(
-                          '-${CurrencyFormatter.format(widget.discount)}',
-                          style: const TextStyle(color: AppTheme.dangerFg),
-                        ),
-                      ],
-                    ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'TOTAL',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        CurrencyFormatter.format(widget.totalAmount),
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.primaryDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(height: 1, color: Color(0xFF9CA3AF)),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Paid'),
-                      Text(CurrencyFormatter.format(widget.paidAmount)),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isCash ? 'Balance' : 'Due (Credit)',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: isCash
-                              ? AppTheme.primaryDark
-                              : AppTheme.dangerFg,
-                        ),
-                      ),
-                      Text(
-                        CurrencyFormatter.format(
-                          isCash ? balance : widget.totalAmount,
-                        ),
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: isCash
-                              ? AppTheme.primaryDark
-                              : AppTheme.dangerFg,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (shop.receiptFooter.trim().isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      shop.receiptFooter.trim(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _printing ? null : _handlePrint,
-                icon: _printing
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.print_rounded, size: 18),
-                label: Text(_printing ? 'Printing...' : 'Print Bill'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Done'),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
 }

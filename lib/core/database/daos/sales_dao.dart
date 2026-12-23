@@ -67,4 +67,27 @@ class SalesDao extends DatabaseAccessor<AppDatabase> with _$SalesDaoMixin {
           ..limit(limit))
         .watch();
   }
+
+  Stream<List<Sale>> watchAllSales() {
+    return (select(sales)
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .watch();
+  }
+
+  Future<List<SaleItem>> getItemsForSale(String saleId) {
+    return (select(saleItems)..where((t) => t.saleId.equals(saleId))).get();
+  }
+
+  Future<Customer?> getCustomerById(String customerId) {
+    return (select(customers)..where((t) => t.id.equals(customerId)))
+        .getSingleOrNull();
+  }
+
+  Future<Map<String, String>> getProductUnitsMap(Iterable<String> productIds) async {
+    final ids = productIds.toSet().toList();
+    if (ids.isEmpty) return const {};
+    final rows =
+        await (select(products)..where((t) => t.id.isIn(ids))).get();
+    return {for (final p in rows) p.id: p.unit};
+  }
 }

@@ -91,14 +91,44 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     try {
       final db = ref.read(appDatabaseProvider);
       final id = widget.existingProduct?.id ?? const Uuid().v4();
+      final barcode = _barcodeCtrl.text.trim();
+
+      if (barcode.isNotEmpty) {
+        final duplicate = await db.productsDao.getByBarcode(barcode);
+        if (duplicate != null && duplicate.id != id) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                backgroundColor: AppTheme.dangerFg,
+                duration: const Duration(seconds: 4),
+                content: Text(
+                  'මේ Barcode එක ($barcode) දැනටමත් "${duplicate.name}" සඳහා භාවිතා කරලා තියෙනවා!',
+                ),
+                action: SnackBarAction(
+                  label: 'Open',
+                  textColor: Colors.white,
+                  onPressed: () {
+                    Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AddEditProductScreen(existingProduct: duplicate),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            );
+          }
+          return;
+        }
+      }
 
       await db.productsDao.upsertProduct(
         ProductsCompanion(
           id: drift.Value(id),
           name: drift.Value(_nameCtrl.text.trim()),
-          barcode: drift.Value(
-            _barcodeCtrl.text.trim().isEmpty ? null : _barcodeCtrl.text.trim(),
-          ),
+          barcode: drift.Value(barcode.isEmpty ? null : barcode),
           unit: drift.Value(_selectedUnit),
           costPrice: drift.Value(double.tryParse(_costCtrl.text.trim()) ?? 0.0),
           sellingPrice: drift.Value(double.parse(_priceCtrl.text.trim())),
@@ -128,10 +158,13 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final msg = e.toString().contains('UNIQUE constraint failed')
+            ? 'මේ Barcode එක දැනටමත් වෙනත් භාණ්ඩයකට භාවිතා කරලා තියෙනවා!'
+            : 'Save කරන්න බැරි වුණා: $e';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.dangerFg,
-            content: Text('Save කරන්න බැරි වුණා: $e'),
+            content: Text(msg),
           ),
         );
       }

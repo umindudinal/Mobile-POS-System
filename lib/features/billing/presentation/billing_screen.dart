@@ -12,6 +12,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/scale_barcode_parser.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/offline_banner.dart';
+import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../credit_ledger/presentation/customers_screen.dart';
 import '../../credit_ledger/providers/credit_provider.dart';
 import '../../products/presentation/add_edit_product_screen.dart';
@@ -463,6 +464,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               );
             },
           ),
+          const OwnerLockActionButton(),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'Shop Settings',

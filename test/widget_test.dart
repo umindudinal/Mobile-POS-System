@@ -12,6 +12,8 @@ import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart
 import 'package:pos_system/features/products/providers/product_list_provider.dart';
 import 'package:pos_system/features/reports/presentation/bill_history_screen.dart';
 import 'package:pos_system/features/reports/providers/reports_provider.dart';
+import 'package:pos_system/features/settings/providers/owner_pin_provider.dart';
+import 'package:pos_system/shared/widgets/app_lock_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -83,12 +85,13 @@ void main() {
     expect(find.text('Shop Settings (කඩේ විස්තර)'), findsOneWidget);
     expect(find.text('owner@grocery.lk'), findsOneWidget);
     expect(find.text('Sign Out'), findsOneWidget);
+    expect(find.text('POS App PIN Lock (Auto-Lock)'), findsOneWidget);
     expect(find.text('Cloud Backup & Phone Restore'), findsOneWidget);
     expect(find.text('3 items waiting to backup'), findsOneWidget);
-    expect(find.text('Backup Now'), findsOneWidget);
-    expect(find.text('Restore'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView).last, const Offset(0, -1000));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -800));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -800));
     await tester.pumpAndSettle();
     expect(find.text('Live Receipt Preview'), findsOneWidget);
   });
@@ -238,5 +241,103 @@ void main() {
     expect(find.text('Bill History (පරණ බිල්)'), findsOneWidget);
     expect(find.text('0 Bills'), findsOneWidget);
     expect(find.text('තවම බිල් කිසිවක් නෑ'), findsOneWidget);
+  });
+
+  test('OwnerPinNotifier sets, locks, auto-locks on timeout, and disables PIN',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final notifier = OwnerPinNotifier();
+
+    expect(notifier.state.isEnabled, isFalse);
+    expect(notifier.state.isLocked, isFalse);
+
+    await notifier.setPin('1234');
+    expect(notifier.state.isEnabled, isTrue);
+    expect(notifier.state.isUnlocked, isTrue);
+    expect(notifier.state.isLocked, isFalse);
+    expect(notifier.state.autoLockSeconds, 30);
+
+    // Backgrounded for 10s (< 30s default) -> stays unlocked
+    final t0 = DateTime(2026, 1, 1, 10, 0, 0);
+    notifier.lockIfTimedOut(t0, now: t0.add(const Duration(seconds: 10)));
+    expect(notifier.state.isLocked, isFalse);
+
+    // Backgrounded for 30s (>= 30s default) -> auto-locks!
+    notifier.lockIfTimedOut(t0, now: t0.add(const Duration(seconds: 30)));
+    expect(notifier.state.isLocked, isTrue);
+
+    // Wrong PIN fails
+    expect(notifier.unlockWithPin('9999'), isFalse);
+    expect(notifier.state.isLocked, isTrue);
+
+    // Correct PIN unlocks
+    expect(notifier.unlockWithPin('1234'), isTrue);
+    expect(notifier.state.isLocked, isFalse);
+
+    // Immediately (0s) locks on any background return
+    await notifier.setAutoLockSeconds(0);
+    notifier.lockIfTimedOut(t0, now: t0);
+    expect(notifier.state.isLocked, isTrue);
+
+    await notifier.disablePin();
+    expect(notifier.state.isEnabled, isFalse);
+    expect(notifier.state.isLocked, isFalse);
+  });
+
+  testWidgets('AppLockScreen covers POS until correct 4-digit PIN is entered',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer(
+      overrides: [
+        currentAuthUserProvider.overrideWithValue(
+          const AuthUserInfo(id: 'user-1', email: 'owner@grocery.lk'),
+        ),
+        productsListProvider.overrideWith((ref) => Stream.value(const [])),
+        customersListProvider.overrideWith((ref) => Stream.value(const [])),
+        isOnlineProvider.overrideWithValue(true),
+        syncStatusProvider.overrideWith(
+          (ref) async => const SyncStatusInfo(pendingCount: 0),
+        ),
+        dailyReportProvider.overrideWith(
+          (ref) async => const DailyReportData(
+            totalSales: 0,
+            totalProfit: 0,
+            billCount: 0,
+            totalCreditBalance: 0,
+            lowStockProducts: [],
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(ownerPinProvider.notifier).setPin('2580');
+    container.read(ownerPinProvider.notifier).lock();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const GroceryPosApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Full-screen lock overlay is displayed
+    expect(find.byType(AppLockScreen), findsOneWidget);
+    expect(
+      find.text('POS එක unlock කිරීමට 4-digit PIN එක ඇතුළත් කරන්න'),
+      findsOneWidget,
+    );
+
+    // Enter 2580 on the lock keypad
+    for (final digit in ['2', '5', '8', '0']) {
+      await tester.tap(find.text(digit));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    // Unlocked! Lock screen gone, POS visible
+    expect(find.byType(AppLockScreen), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 }

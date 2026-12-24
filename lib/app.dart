@@ -8,18 +8,64 @@ import 'features/credit_ledger/presentation/customers_screen.dart';
 import 'features/products/presentation/products_screen.dart';
 import 'features/reports/presentation/daily_report_screen.dart';
 import 'features/reports/providers/reports_provider.dart';
+import 'features/settings/providers/owner_pin_provider.dart';
+import 'shared/widgets/app_lock_screen.dart';
 
-class GroceryPosApp extends ConsumerWidget {
+class GroceryPosApp extends ConsumerStatefulWidget {
   const GroceryPosApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GroceryPosApp> createState() => _GroceryPosAppState();
+}
+
+class _GroceryPosAppState extends ConsumerState<GroceryPosApp>
+    with WidgetsBindingObserver {
+  DateTime? _backgroundedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _backgroundedAt ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final pausedAt = _backgroundedAt;
+      _backgroundedAt = null;
+      if (pausedAt != null) {
+        ref.read(ownerPinProvider.notifier).lockIfTimedOut(pausedAt);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final user = ref.watch(currentAuthUserProvider);
+    final pinState = ref.watch(ownerPinProvider);
 
     return MaterialApp(
       title: 'Grocery POS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      builder: (context, child) {
+        return Stack(
+          children: [
+            ?child,
+            if (user != null && pinState.isLocked)
+              const Positioned.fill(child: AppLockScreen()),
+          ],
+        );
+      },
       home: user != null ? const _MainShell() : const LoginScreen(),
     );
   }

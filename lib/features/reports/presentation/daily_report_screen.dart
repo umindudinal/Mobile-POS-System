@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../products/presentation/add_edit_product_screen.dart';
 import '../providers/reports_provider.dart';
 import 'bill_history_screen.dart';
@@ -27,6 +28,7 @@ class DailyReportScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Daily Report (දෛනික වාර්තාව)'),
         actions: [
+          const OwnerLockActionButton(),
           IconButton(
             icon: const Icon(Icons.receipt_long_rounded),
             tooltip: 'Bill History',

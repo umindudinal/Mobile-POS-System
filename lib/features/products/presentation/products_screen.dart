@@ -7,6 +7,7 @@ import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../billing/presentation/barcode_scanner_sheet.dart';
 import '../../reports/providers/reports_provider.dart';
 import '../providers/product_list_provider.dart';
@@ -95,6 +96,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       appBar: AppBar(
         title: const Text('Products (භාණ්ඩ)'),
         actions: [
+          const OwnerLockActionButton(),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: TextButton.icon(

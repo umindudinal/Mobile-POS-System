@@ -6,6 +6,8 @@ import 'package:pos_system/core/network/connectivity_provider.dart';
 import 'package:pos_system/core/services/sync_service.dart';
 import 'package:pos_system/core/utils/scale_barcode_parser.dart';
 import 'package:pos_system/features/auth/providers/auth_provider.dart';
+import 'package:pos_system/features/auth/presentation/shop_switch_screen.dart';
+import 'package:pos_system/features/auth/providers/shop_switch_provider.dart';
 import 'package:pos_system/features/billing/presentation/widgets/weight_input_dialog.dart';
 import 'package:pos_system/features/billing/providers/cart_provider.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
@@ -13,8 +15,43 @@ import 'package:pos_system/features/products/providers/product_list_provider.dar
 import 'package:pos_system/features/reports/presentation/bill_history_screen.dart';
 import 'package:pos_system/features/reports/providers/reports_provider.dart';
 import 'package:pos_system/features/settings/providers/owner_pin_provider.dart';
+import 'package:pos_system/features/settings/providers/shop_settings_provider.dart';
 import 'package:pos_system/shared/widgets/app_lock_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeSyncService extends Fake implements SyncService {
+  int totalLocalCount;
+  int pendingCount;
+  bool clearCalled = false;
+  bool restoreCalled = false;
+  SyncSummary restoreResult;
+
+  _FakeSyncService({
+    this.totalLocalCount = 0,
+    this.pendingCount = 0,
+    this.restoreResult = const SyncSummary(),
+  });
+
+  @override
+  Future<int> getTotalLocalRecordCount() async => totalLocalCount;
+
+  @override
+  Future<SyncStatusInfo> getStatus() async =>
+      SyncStatusInfo(pendingCount: pendingCount);
+
+  @override
+  Future<void> clearAllLocalData() async {
+    clearCalled = true;
+    totalLocalCount = 0;
+    pendingCount = 0;
+  }
+
+  @override
+  Future<SyncSummary> restoreFromCloud({bool replaceLocal = false}) async {
+    restoreCalled = true;
+    return restoreResult;
+  }
+}
 
 void main() {
   setUp(() {
@@ -339,5 +376,150 @@ void main() {
     // Unlocked! Lock screen gone, POS visible
     expect(find.byType(AppLockScreen), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
+  test('Same shop re-login preserves local data, settings, and PIN', () async {
+    SharedPreferences.setMockInitialValues({
+      ShopSwitchNotifier.kLastUserId: 'shop-a',
+      ShopSwitchNotifier.kLastUserEmail: 'shopa@grocery.lk',
+      'shop_name': 'Shop A Mart',
+    });
+    final fakeSync = _FakeSyncService(totalLocalCount: 15, pendingCount: 4);
+    final container = ProviderContainer(
+      overrides: [
+        syncServiceProvider.overrideWithValue(fakeSync),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(ownerPinProvider.notifier).setPin('1234');
+    container.read(shopSwitchProvider.notifier).resetOnSignOut();
+
+    await container.read(shopSwitchProvider.notifier).checkAccount(
+          const AuthUserInfo(id: 'shop-a', email: 'shopa@grocery.lk'),
+        );
+
+    final state = container.read(shopSwitchProvider);
+    expect(state.isVerifiedFor('shop-a'), isTrue);
+    expect(fakeSync.clearCalled, isFalse);
+    expect(fakeSync.restoreCalled, isFalse);
+    expect(container.read(ownerPinProvider).isEnabled, isTrue);
+  });
+
+  test('Different shop with empty local DB auto-switches cleanly', () async {
+    SharedPreferences.setMockInitialValues({
+      ShopSwitchNotifier.kLastUserId: 'shop-a',
+      ShopSwitchNotifier.kLastUserEmail: 'shopa@grocery.lk',
+    });
+    final fakeSync = _FakeSyncService(
+      totalLocalCount: 0,
+      pendingCount: 0,
+      restoreResult: const SyncSummary(products: 5),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        syncServiceProvider.overrideWithValue(fakeSync),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(shopSwitchProvider.notifier).checkAccount(
+          const AuthUserInfo(id: 'shop-b', email: 'shopb@grocery.lk'),
+        );
+
+    final state = container.read(shopSwitchProvider);
+    expect(state.isVerifiedFor('shop-b'), isTrue);
+    expect(fakeSync.clearCalled, isTrue);
+    expect(fakeSync.restoreCalled, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(ShopSwitchNotifier.kLastUserId), 'shop-b');
+  });
+
+  testWidgets('Different shop login warns on unsynced data then clears on confirm',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({
+      ShopSwitchNotifier.kLastUserId: 'shop-a',
+      ShopSwitchNotifier.kLastUserEmail: 'shopa@grocery.lk',
+      ShopSwitchNotifier.kPendingSignupShopName: 'Shop B Fresh',
+      'shop_name': 'Shop A Old',
+    });
+    final fakeSync = _FakeSyncService(
+      totalLocalCount: 12,
+      pendingCount: 3,
+      restoreResult: const SyncSummary(products: 4),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        currentAuthUserProvider.overrideWithValue(
+          const AuthUserInfo(id: 'shop-b', email: 'shopb@grocery.lk'),
+        ),
+        syncServiceProvider.overrideWithValue(fakeSync),
+        productsListProvider.overrideWith((ref) => Stream.value(const [])),
+        customersListProvider.overrideWith((ref) => Stream.value(const [])),
+        isOnlineProvider.overrideWithValue(true),
+        syncStatusProvider.overrideWith(
+          (ref) async => const SyncStatusInfo(pendingCount: 0),
+        ),
+        dailyReportProvider.overrideWith(
+          (ref) async => const DailyReportData(
+            totalSales: 0,
+            totalProfit: 0,
+            billCount: 0,
+            totalCreditBalance: 0,
+            lowStockProducts: [],
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(ownerPinProvider.notifier).setPin('9999');
+    container.read(ownerPinProvider.notifier).lock();
+    container.read(cartProvider.notifier).addItem(
+          productId: 'old-p1',
+          name: 'Old Item',
+          unit: 'pcs',
+          unitPrice: 100,
+          costPrice: 80,
+          maxStock: 5,
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const GroceryPosApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Old shop's PIN lock must NOT block the ShopSwitchScreen warning!
+    expect(find.byType(AppLockScreen), findsNothing);
+    expect(find.byType(ShopSwitchScreen), findsOneWidget);
+    expect(find.text('වෙනත් කඩේක Account එකක්!'), findsOneWidget);
+    expect(find.text('shopa@grocery.lk'), findsOneWidget);
+    expect(find.text('shopb@grocery.lk'), findsOneWidget);
+    expect(find.textContaining('3ක් තියෙනවා'), findsOneWidget);
+
+    // Tap Clear Old Data & Switch -> triggers final confirmation dialog
+    await tester.ensureVisible(find.text('Clear Old Data & Switch'));
+    await tester.tap(find.text('Clear Old Data & Switch'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('අවසාන තහවුරු කිරීම'), findsOneWidget);
+    await tester.tap(find.text('Clear & Switch'));
+    await tester.pumpAndSettle();
+
+    // Old data cleared, cart cleared, old PIN disabled, new shop name kept!
+    expect(fakeSync.clearCalled, isTrue);
+    expect(fakeSync.restoreCalled, isTrue);
+    expect(container.read(cartProvider).items, isEmpty);
+    expect(container.read(ownerPinProvider).isEnabled, isFalse);
+    expect(container.read(shopSettingsProvider).shopName, 'Shop B Fresh');
+    expect(find.byType(ShopSwitchScreen), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(ShopSwitchNotifier.kLastUserId), 'shop-b');
+    expect(prefs.getString(ShopSwitchNotifier.kLastUserEmail), 'shopb@grocery.lk');
   });
 }

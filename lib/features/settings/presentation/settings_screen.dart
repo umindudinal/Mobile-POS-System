@@ -373,6 +373,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _confirmSignOut() async {
+    final pendingCount =
+        ref.read(syncStatusProvider).value?.pendingCount ?? 0;
+    final warningLine = pendingCount > 0
+        ? 'දැනට Cloud Backup නොකළ items $pendingCountක් තියෙනවා.\n\n'
+        : '';
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -380,9 +385,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           'Sign Out?',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
-        content: const Text(
-          'Sign out වෙන්න කලින් ඔබේ බිල් ටික Cloud එකට Sync කරලා තියෙනවද කියලා බලන්න. දිගටම Sign Out වෙන්නද?',
-          style: TextStyle(fontSize: 13.5, color: AppTheme.textSecondary),
+        content: Text(
+          '$warningLine'
+          'ඔබ නැවත මේ account එකෙන්ම sign in වුණොත් phone එකේ තියෙන local data නැති වෙන්නේ නෑ.\n'
+          'හැබැයි වෙනත් කඩේක email එකකින් log වුණොත් පරණ local data clear කරනවා.',
+          style: const TextStyle(fontSize: 13.5, color: AppTheme.textSecondary),
         ),
         actions: [
           TextButton(
@@ -403,6 +410,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (confirm == true) {
       try {
         await ref.read(authServiceProvider).signOut();
+        if (mounted) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+        }
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

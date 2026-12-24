@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/login_screen.dart';
+import 'features/auth/presentation/shop_switch_screen.dart';
 import 'features/auth/providers/auth_provider.dart';
+import 'features/auth/providers/shop_switch_provider.dart';
 import 'features/billing/presentation/billing_screen.dart';
 import 'features/credit_ledger/presentation/customers_screen.dart';
 import 'features/products/presentation/products_screen.dart';
@@ -21,6 +23,7 @@ class GroceryPosApp extends ConsumerStatefulWidget {
 class _GroceryPosAppState extends ConsumerState<GroceryPosApp>
     with WidgetsBindingObserver {
   DateTime? _backgroundedAt;
+  String? _checkedUserId;
 
   @override
   void initState() {
@@ -48,10 +51,47 @@ class _GroceryPosAppState extends ConsumerState<GroceryPosApp>
     }
   }
 
+  void _syncAccountGuard(AuthUserInfo? user) {
+    if (user == null) {
+      if (_checkedUserId != null) {
+        _checkedUserId = null;
+        Future.microtask(() {
+          if (mounted) {
+            ref.read(shopSwitchProvider.notifier).resetOnSignOut();
+          }
+        });
+      }
+      return;
+    }
+
+    if (_checkedUserId != user.id) {
+      _checkedUserId = user.id;
+      Future.microtask(() {
+        if (mounted) {
+          ref.read(shopSwitchProvider.notifier).checkAccount(user);
+        }
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentAuthUserProvider);
     final pinState = ref.watch(ownerPinProvider);
+    final switchState = ref.watch(shopSwitchProvider);
+
+    _syncAccountGuard(user);
+
+    final isVerified = user != null && switchState.isVerifiedFor(user.id);
+
+    Widget home;
+    if (user == null) {
+      home = const LoginScreen();
+    } else if (isVerified) {
+      home = const _MainShell();
+    } else {
+      home = ShopSwitchScreen(user: user);
+    }
 
     return MaterialApp(
       title: 'Grocery POS',
@@ -61,12 +101,12 @@ class _GroceryPosAppState extends ConsumerState<GroceryPosApp>
         return Stack(
           children: [
             ?child,
-            if (user != null && pinState.isLocked)
+            if (isVerified && pinState.isLocked)
               const Positioned.fill(child: AppLockScreen()),
           ],
         );
       },
-      home: user != null ? const _MainShell() : const LoginScreen(),
+      home: home,
     );
   }
 }
@@ -112,6 +152,22 @@ class _MainShellState extends ConsumerState<_MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final switchInfo = ref.watch(
+      shopSwitchProvider.select((s) => s.infoMessage),
+    );
+    if (switchInfo != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(shopSwitchProvider.notifier).clearInfoMessage();
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.primaryGreen,
+            content: Text(switchInfo),
+          ),
+        );
+      });
+    }
+
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,

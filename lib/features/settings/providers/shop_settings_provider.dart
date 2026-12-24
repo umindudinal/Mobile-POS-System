@@ -96,6 +96,8 @@ class ShopSettingsNotifier extends StateNotifier<ShopSettings> {
   static const _kAutoPrint = 'auto_print_receipt';
   static const _kLogoBase64 = 'shop_logo_base64';
 
+  bool _hasUserModified = false;
+
   ShopSettingsNotifier() : super(const ShopSettings()) {
     load();
   }
@@ -103,6 +105,7 @@ class ShopSettingsNotifier extends StateNotifier<ShopSettings> {
   Future<void> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_hasUserModified) return;
       state = ShopSettings(
         shopName: prefs.getString(_kShopName) ?? state.shopName,
         shopAddress: prefs.getString(_kShopAddress) ?? state.shopAddress,
@@ -118,6 +121,7 @@ class ShopSettingsNotifier extends StateNotifier<ShopSettings> {
   }
 
   Future<void> save(ShopSettings updated) async {
+    _hasUserModified = true;
     state = updated;
     final prefs = await SharedPreferences.getInstance();
     final futures = <Future<bool>>[
@@ -134,6 +138,34 @@ class ShopSettingsNotifier extends StateNotifier<ShopSettings> {
       futures.add(prefs.remove(_kLogoBase64));
     }
     await Future.wait(futures);
+  }
+
+  /// Clears the previous shop's saved profile/logo/printer preferences when
+  /// switching to a different shop account on the same device.
+  Future<void> resetToDefaults({String? shopName}) async {
+    _hasUserModified = true;
+    final trimmed = shopName?.trim();
+    final defaults = (trimmed != null && trimmed.isNotEmpty)
+        ? ShopSettings(shopName: trimmed)
+        : const ShopSettings();
+    state = defaults;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final futures = <Future<bool>>[
+        prefs.remove(_kShopAddress),
+        prefs.remove(_kShopPhone),
+        prefs.remove(_kReceiptFooter),
+        prefs.remove(_kPaperWidthMm),
+        prefs.remove(_kAutoPrint),
+        prefs.remove(_kLogoBase64),
+      ];
+      if (trimmed != null && trimmed.isNotEmpty) {
+        futures.add(prefs.setString(_kShopName, trimmed));
+      } else {
+        futures.add(prefs.remove(_kShopName));
+      }
+      await Future.wait(futures);
+    } catch (_) {}
   }
 }
 

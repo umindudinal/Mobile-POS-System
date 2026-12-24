@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/primary_button.dart';
-import '../../settings/providers/shop_settings_provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/shop_switch_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -53,10 +53,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
 
         if (shopName.isNotEmpty) {
-          final currentSettings = ref.read(shopSettingsProvider);
-          await ref
-              .read(shopSettingsProvider.notifier)
-              .save(currentSettings.copyWith(shopName: shopName));
+          // Store the typed shop name until ShopSwitchGate confirms this
+          // account, avoiding overwriting a previous shop's local settings
+          // before account switch confirmation.
+          await ShopSwitchNotifier.savePendingSignupShopName(shopName);
         }
 
         if (mounted && !signedInImmediately) {

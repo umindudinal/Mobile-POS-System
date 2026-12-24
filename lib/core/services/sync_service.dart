@@ -110,6 +110,38 @@ class SyncService {
     );
   }
 
+  /// Counts all records currently stored in the local SQLite database.
+  Future<int> getTotalLocalRecordCount() async {
+    final counts = await Future.wait([
+      _db.select(_db.categories).get().then((r) => r.length),
+      _db.select(_db.products).get().then((r) => r.length),
+      _db.select(_db.customers).get().then((r) => r.length),
+      _db.select(_db.sales).get().then((r) => r.length),
+      _db.select(_db.saleItems).get().then((r) => r.length),
+      _db.select(_db.creditPayments).get().then((r) => r.length),
+    ]);
+    return counts.fold<int>(0, (a, b) => a + b);
+  }
+
+  /// Clears all local shop data atomically (child tables first for FK safety)
+  /// and removes backup/restore timestamp metadata.
+  Future<void> clearAllLocalData() async {
+    await _db.transaction(() async {
+      await _db.delete(_db.creditPayments).go();
+      await _db.delete(_db.saleItems).go();
+      await _db.delete(_db.sales).go();
+      await _db.delete(_db.products).go();
+      await _db.delete(_db.customers).go();
+      await _db.delete(_db.categories).go();
+    });
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kLastBackupAt);
+      await prefs.remove(_kLastRestoreAt);
+    } catch (_) {}
+  }
+
   /// Uploads unsynced local records (or ALL records when [forceAll] is true)
   /// to Supabase under the current authenticated user's `user_id`.
   Future<SyncSummary> syncAll({bool forceAll = false}) async {

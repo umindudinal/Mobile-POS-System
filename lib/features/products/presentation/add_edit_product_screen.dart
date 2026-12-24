@@ -10,11 +10,74 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../billing/presentation/barcode_scanner_sheet.dart';
 import '../../reports/providers/reports_provider.dart';
+import '../providers/categories_provider.dart';
 
 class AddEditProductScreen extends ConsumerStatefulWidget {
   final Product? existingProduct;
+  final String? initialBarcode;
+  final String? initialCategoryId;
 
-  const AddEditProductScreen({super.key, this.existingProduct});
+  const AddEditProductScreen({
+    super.key,
+    this.existingProduct,
+    this.initialBarcode,
+    this.initialCategoryId,
+  });
+
+  static const packSizePresets = [
+    '50g',
+    '100g',
+    '250g',
+    '500g',
+    '1kg',
+    '200ml',
+    '500ml',
+    '1L',
+  ];
+
+  static final _trailingSizeRegex = RegExp(
+    r'\s+\d+(?:\.\d+)?\s*(?:g|kg|ml|l)$',
+    caseSensitive: false,
+  );
+
+  /// Appends [size] to [currentName], or replaces an existing trailing pack
+  /// size (e.g. `Wijaya Chili 50g` + `100g` -> `Wijaya Chili 100g`).
+  static String applyPackSize(String currentName, String size) {
+    final trimmed = currentName.trim();
+    if (trimmed.isEmpty) return size;
+    final base = trimmed.replaceFirst(_trailingSizeRegex, '').trim();
+    if (base.isEmpty) return size;
+    return '$base $size';
+  }
+
+  /// Suggests the next pack size name when tapping "Save & Add Next Size".
+  /// Follows `50g -> 100g -> 250g -> 500g -> 1kg` and `200ml -> 500ml -> 1L`.
+  static String suggestNextPackSize(String currentName) {
+    final trimmed = currentName.trim();
+    if (trimmed.isEmpty) return '';
+
+    final match = _trailingSizeRegex.firstMatch(trimmed);
+    if (match == null) return trimmed;
+
+    final base = trimmed.substring(0, match.start).trim();
+    if (base.isEmpty) return trimmed;
+
+    final rawSize =
+        match.group(0)!.trim().replaceAll(' ', '').toLowerCase();
+
+    const nextMap = {
+      '25g': '50g',
+      '50g': '100g',
+      '100g': '250g',
+      '250g': '500g',
+      '500g': '1kg',
+      '200ml': '500ml',
+      '500ml': '1L',
+    };
+
+    final nextSize = nextMap[rawSize];
+    return nextSize != null ? '$base $nextSize' : base;
+  }
 
   @override
   ConsumerState<AddEditProductScreen> createState() =>
@@ -30,7 +93,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
   late final TextEditingController _stockCtrl;
   late final TextEditingController _lowStockCtrl;
   late String _selectedUnit;
+  String? _selectedCategoryId;
   bool _isSaving = false;
+  int _batchAddedCount = 0;
 
   static const _units = [
     ('pcs', 'Pieces (pcs)'),
@@ -49,13 +114,18 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     super.initState();
     final p = widget.existingProduct;
     _nameCtrl = TextEditingController(text: p?.name ?? '');
-    _barcodeCtrl = TextEditingController(text: p?.barcode ?? '');
-    _costCtrl = TextEditingController(text: _cleanNum(p?.costPrice, fallback: '0'));
+    _barcodeCtrl = TextEditingController(
+      text: p?.barcode ?? widget.initialBarcode ?? '',
+    );
+    _costCtrl =
+        TextEditingController(text: _cleanNum(p?.costPrice, fallback: '0'));
     _priceCtrl = TextEditingController(text: _cleanNum(p?.sellingPrice));
-    _stockCtrl = TextEditingController(text: _cleanNum(p?.stockQty, fallback: '0'));
+    _stockCtrl =
+        TextEditingController(text: _cleanNum(p?.stockQty, fallback: '0'));
     _lowStockCtrl =
         TextEditingController(text: _cleanNum(p?.lowStockAlert, fallback: '5'));
     _selectedUnit = p?.unit ?? 'pcs';
+    _selectedCategoryId = p?.categoryId ?? widget.initialCategoryId;
   }
 
   @override
@@ -67,6 +137,16 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     _stockCtrl.dispose();
     _lowStockCtrl.dispose();
     super.dispose();
+  }
+
+  String? _validateNonNegativeNumber(String? value, String label) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null || parsed < 0) {
+      return 'වලංගු $label අගයක් දාන්න (≥ 0)';
+    }
+    return null;
   }
 
   Future<void> _scanBarcodeForProduct() async {
@@ -84,13 +164,32 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     }
   }
 
-  Future<void> _saveProduct() async {
+  Future<void> _addCategoryInline() async {
+    final created = await CategoryActions.showAddCategoryDialog(context, ref);
+    if (created != null && mounted) {
+      setState(() => _selectedCategoryId = created.id);
+    }
+  }
+
+  void _applyPackSize(String size) {
+    final updated = AddEditProductScreen.applyPackSize(_nameCtrl.text, size);
+    setState(() {
+      _nameCtrl.text = updated;
+      _nameCtrl.selection = TextSelection.fromPosition(
+        TextPosition(offset: updated.length),
+      );
+    });
+  }
+
+  Future<void> _saveProduct({bool addNextSize = false}) async {
     if (!_formKey.currentState!.validate() || _isSaving) return;
 
     setState(() => _isSaving = true);
     try {
       final db = ref.read(appDatabaseProvider);
-      final id = widget.existingProduct?.id ?? const Uuid().v4();
+      final isEdit = widget.existingProduct != null && !addNextSize;
+      final id = isEdit ? widget.existingProduct!.id : const Uuid().v4();
+      final savedName = _nameCtrl.text.trim();
       final barcode = _barcodeCtrl.text.trim();
 
       if (barcode.isNotEmpty) {
@@ -124,17 +223,28 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
         }
       }
 
+      final costVal = _costCtrl.text.trim().isEmpty
+          ? 0.0
+          : double.parse(_costCtrl.text.trim());
+      final priceVal = double.parse(_priceCtrl.text.trim());
+      final stockVal = _stockCtrl.text.trim().isEmpty
+          ? 0.0
+          : double.parse(_stockCtrl.text.trim());
+      final lowStockVal = _lowStockCtrl.text.trim().isEmpty
+          ? 5.0
+          : double.parse(_lowStockCtrl.text.trim());
+
       await db.productsDao.upsertProduct(
         ProductsCompanion(
           id: drift.Value(id),
-          name: drift.Value(_nameCtrl.text.trim()),
+          categoryId: drift.Value(_selectedCategoryId),
+          name: drift.Value(savedName),
           barcode: drift.Value(barcode.isEmpty ? null : barcode),
           unit: drift.Value(_selectedUnit),
-          costPrice: drift.Value(double.tryParse(_costCtrl.text.trim()) ?? 0.0),
-          sellingPrice: drift.Value(double.parse(_priceCtrl.text.trim())),
-          stockQty: drift.Value(double.tryParse(_stockCtrl.text.trim()) ?? 0.0),
-          lowStockAlert:
-              drift.Value(double.tryParse(_lowStockCtrl.text.trim()) ?? 5.0),
+          costPrice: drift.Value(costVal),
+          sellingPrice: drift.Value(priceVal),
+          stockQty: drift.Value(stockVal),
+          lowStockAlert: drift.Value(lowStockVal),
           updatedAt: drift.Value(DateTime.now()),
           isSynced: const drift.Value(false),
         ),
@@ -143,7 +253,31 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
       ref.invalidate(dailyReportProvider);
       ref.invalidate(syncStatusProvider);
 
-      if (mounted) {
+      if (!mounted) return;
+
+      if (addNextSize) {
+        final suggestedName =
+            AddEditProductScreen.suggestNextPackSize(savedName);
+        setState(() {
+          _batchAddedCount++;
+          _nameCtrl.text = suggestedName;
+          _nameCtrl.selection = TextSelection.fromPosition(
+            TextPosition(offset: suggestedName.length),
+          );
+          _barcodeCtrl.clear();
+          _costCtrl.text = '0';
+          _priceCtrl.clear();
+          _stockCtrl.text = '0';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.primaryGreen,
+            content: Text(
+              '"$savedName" save කළා! දැන් ඊළඟ පැකට් size එක add කරන්න.',
+            ),
+          ),
+        );
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.primaryGreen,
@@ -176,6 +310,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existingProduct != null;
+    final categoriesAsync = ref.watch(categoriesListProvider);
+    final categories = categoriesAsync.asData?.value ?? const <Category>[];
+
     final cost = double.tryParse(_costCtrl.text.trim()) ?? 0.0;
     final price = double.tryParse(_priceCtrl.text.trim()) ?? 0.0;
     final hasPrice = price > 0;
@@ -185,6 +322,30 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(isEdit ? 'Edit Product' : 'Add Product (නව භාණ්ඩයක්)'),
+        actions: [
+          if (_batchAddedCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryLight,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '+$_batchAddedCount Saved',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.primaryDark,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
       body: Form(
         key: _formKey,
@@ -201,13 +362,49 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
                     labelText: 'Product Name (භාණ්ඩයේ නම)',
-                    hintText: 'e.g., Samba Rice, Sugar, Sunlight Soap',
+                    hintText: 'e.g., Wijaya මිරිස්කුඩු 100g, Samba Rice',
                     prefixIcon: Icon(Icons.label_outline_rounded),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? 'භාණ්ඩයේ නම ඇතුළත් කරන්න'
                       : null,
+                  onChanged: (_) => setState(() {}),
                 ),
+                if (_selectedUnit == 'pcs') ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Quick Pack Size (පැකට් ප්‍රමාණය නමට එකතු කරන්න)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: AddEditProductScreen.packSizePresets.map((size) {
+                      final trimmed = _nameCtrl.text.trim().toLowerCase();
+                      final isSelected = trimmed.endsWith(' ${size.toLowerCase()}');
+                      return ChoiceChip(
+                        label: Text(size),
+                        selected: isSelected,
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        selectedColor: AppTheme.primaryGreen,
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isSelected
+                              ? Colors.white
+                              : AppTheme.textPrimary,
+                        ),
+                        onSelected: (_) => _applyPackSize(size),
+                      );
+                    }).toList(),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _barcodeCtrl,
@@ -257,6 +454,69 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                     );
                   }).toList(),
                 ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Category (වර්ගය)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _addCategoryInline,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('New Category'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('None'),
+                      selected: _selectedCategoryId == null,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      selectedColor: AppTheme.primaryGreen,
+                      labelStyle: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: _selectedCategoryId == null
+                            ? Colors.white
+                            : AppTheme.textPrimary,
+                      ),
+                      onSelected: (_) =>
+                          setState(() => _selectedCategoryId = null),
+                    ),
+                    ...categories.map((cat) {
+                      final selected = _selectedCategoryId == cat.id;
+                      return ChoiceChip(
+                        label: Text(cat.name),
+                        selected: selected,
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        selectedColor: AppTheme.primaryGreen,
+                        labelStyle: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? Colors.white : AppTheme.textPrimary,
+                        ),
+                        onSelected: (_) =>
+                            setState(() => _selectedCategoryId = cat.id),
+                      );
+                    }),
+                  ],
+                ),
               ],
             ),
 
@@ -279,6 +539,8 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                           labelText: 'Cost Price (Rs.)',
                           prefixText: 'Rs. ',
                         ),
+                        validator: (v) =>
+                            _validateNonNegativeNumber(v, 'Cost Price'),
                         onChanged: (_) => setState(() {}),
                       ),
                     ),
@@ -382,6 +644,8 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                           labelText: 'Current Stock',
                           suffixText: _selectedUnit,
                         ),
+                        validator: (v) =>
+                            _validateNonNegativeNumber(v, 'Stock'),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -395,6 +659,8 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                           labelText: 'Low Stock Alert',
                           suffixText: _selectedUnit,
                         ),
+                        validator: (v) =>
+                            _validateNonNegativeNumber(v, 'Low Stock'),
                       ),
                     ),
                   ],
@@ -408,8 +674,25 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
               label: isEdit ? 'Update Product' : 'Save Product',
               icon: isEdit ? Icons.save_rounded : Icons.check_circle_outline,
               isLoading: _isSaving,
-              onPressed: _saveProduct,
+              onPressed: () => _saveProduct(addNextSize: false),
             ),
+
+            if (!isEdit && _selectedUnit == 'pcs') ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: _isSaving
+                      ? null
+                      : () => _saveProduct(addNextSize: true),
+                  icon: const Icon(Icons.playlist_add_rounded, size: 20),
+                  label: const Text(
+                    'Save & Add Next Pack Size (ඊළඟ size එක)',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

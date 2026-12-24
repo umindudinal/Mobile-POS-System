@@ -10,6 +10,7 @@ import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../billing/presentation/barcode_scanner_sheet.dart';
 import '../../reports/providers/reports_provider.dart';
+import '../providers/categories_provider.dart';
 import '../providers/product_list_provider.dart';
 import 'add_edit_product_screen.dart';
 
@@ -26,6 +27,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   final _searchCtrl = TextEditingController();
   String _searchQuery = '';
   _StockFilter _filter = _StockFilter.all;
+  String? _selectedCategoryId;
   bool _isSeeding = false;
 
   @override
@@ -81,6 +83,43 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     }
   }
 
+  Future<void> _addCategory() async {
+    final created = await CategoryActions.showAddCategoryDialog(context, ref);
+    if (created != null && mounted) {
+      setState(() => _selectedCategoryId = created.id);
+    }
+  }
+
+  Future<void> _confirmDeleteCategory(Category category) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Delete Category?'),
+        content: Text(
+          '"${category.name}" category එක delete කරන්නද? මේකෙ ඇති භාණ්ඩ delete වෙන්නේ නෑ (Uncategorized වෙයි).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.dangerFg),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final db = ref.read(appDatabaseProvider);
+    await CategoryActions.deleteCategory(db, category.id);
+    ref.invalidate(syncStatusProvider);
+    if (mounted && _selectedCategoryId == category.id) {
+      setState(() => _selectedCategoryId = null);
+    }
+  }
+
   String _formatQty(double qty, String unit) {
     if (unit == 'pcs' || qty == qty.roundToDouble()) {
       return qty.toStringAsFixed(0);
@@ -91,6 +130,15 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   @override
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(productsListProvider);
+    final categories =
+        ref.watch(categoriesListProvider).asData?.value ?? const <Category>[];
+    final categoryNameById = {
+      for (final c in categories) c.id: c.name,
+    };
+    final activeCategoryId = (_selectedCategoryId != null &&
+            categoryNameById.containsKey(_selectedCategoryId))
+        ? _selectedCategoryId
+        : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -118,7 +166,11 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         onPressed: () {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const AddEditProductScreen()),
+            MaterialPageRoute(
+              builder: (_) => AddEditProductScreen(
+                initialCategoryId: activeCategoryId,
+              ),
+            ),
           );
         },
         icon: const Icon(Icons.add_rounded),
@@ -139,6 +191,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               products.where((p) => p.stockQty <= 0).length;
 
           final filtered = products.where((p) {
+            if (activeCategoryId != null && p.categoryId != activeCategoryId) {
+              return false;
+            }
             if (_searchQuery.isNotEmpty) {
               final matchesName = p.name.toLowerCase().contains(_searchQuery);
               final matchesBarcode =
@@ -247,6 +302,77 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 36,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          ChoiceChip(
+                            label: const Text('All Categories'),
+                            selected: activeCategoryId == null,
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            selectedColor: AppTheme.primaryGreen,
+                            labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: activeCategoryId == null
+                                  ? Colors.white
+                                  : AppTheme.textPrimary,
+                            ),
+                            onSelected: (_) =>
+                                setState(() => _selectedCategoryId = null),
+                          ),
+                          ...categories.map((cat) {
+                            final selected = activeCategoryId == cat.id;
+                            return Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: GestureDetector(
+                                onLongPress: () => _confirmDeleteCategory(cat),
+                                child: ChoiceChip(
+                                  label: Text(cat.name),
+                                  selected: selected,
+                                  showCheckmark: false,
+                                  visualDensity: VisualDensity.compact,
+                                  selectedColor: AppTheme.primaryGreen,
+                                  labelStyle: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: selected
+                                        ? Colors.white
+                                        : AppTheme.textPrimary,
+                                  ),
+                                  onSelected: (_) => setState(
+                                    () => _selectedCategoryId = cat.id,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: ActionChip(
+                              avatar: const Icon(
+                                Icons.add_rounded,
+                                size: 16,
+                                color: AppTheme.primaryGreen,
+                              ),
+                              label: const Text(
+                                'Category',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.primaryGreen,
+                                ),
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _addCategory,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -281,6 +407,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                               setState(() {
                                 _searchQuery = '';
                                 _filter = _StockFilter.all;
+                                _selectedCategoryId = null;
                               });
                             },
                           )
@@ -293,6 +420,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                               final p = filtered[index];
                               return _ProductListCard(
                                 product: p,
+                                categoryName: p.categoryId != null
+                                    ? categoryNameById[p.categoryId]
+                                    : null,
                                 formattedStock:
                                     '${_formatQty(p.stockQty, p.unit)} ${p.unit}',
                                 onTap: () {
@@ -381,11 +511,13 @@ class _SummaryChip extends StatelessWidget {
 
 class _ProductListCard extends StatelessWidget {
   final Product product;
+  final String? categoryName;
   final String formattedStock;
   final VoidCallback onTap;
 
   const _ProductListCard({
     required this.product,
+    this.categoryName,
     required this.formattedStock,
     required this.onTap,
   });
@@ -474,6 +606,30 @@ class _ProductListCard extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (categoryName != null && categoryName!.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceBg,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppTheme.borderSubtle),
+                        ),
+                        child: Text(
+                          categoryName!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (product.barcode != null &&
                         product.barcode!.isNotEmpty) ...[
                       const SizedBox(height: 3),

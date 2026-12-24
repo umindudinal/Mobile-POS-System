@@ -11,6 +11,8 @@ import 'package:pos_system/features/auth/providers/shop_switch_provider.dart';
 import 'package:pos_system/features/billing/presentation/widgets/weight_input_dialog.dart';
 import 'package:pos_system/features/billing/providers/cart_provider.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
+import 'package:pos_system/features/products/presentation/add_edit_product_screen.dart';
+import 'package:pos_system/features/products/providers/categories_provider.dart';
 import 'package:pos_system/features/products/providers/product_list_provider.dart';
 import 'package:pos_system/features/reports/presentation/bill_history_screen.dart';
 import 'package:pos_system/features/reports/providers/reports_provider.dart';
@@ -86,6 +88,7 @@ void main() {
             const AuthUserInfo(id: 'user-1', email: 'owner@grocery.lk'),
           ),
           productsListProvider.overrideWith((ref) => Stream.value(const [])),
+          categoriesListProvider.overrideWith((ref) => Stream.value(const [])),
           customersListProvider.overrideWith((ref) => Stream.value(const [])),
           isOnlineProvider.overrideWithValue(true),
           syncStatusProvider.overrideWith(
@@ -330,6 +333,7 @@ void main() {
           const AuthUserInfo(id: 'user-1', email: 'owner@grocery.lk'),
         ),
         productsListProvider.overrideWith((ref) => Stream.value(const [])),
+        categoriesListProvider.overrideWith((ref) => Stream.value(const [])),
         customersListProvider.overrideWith((ref) => Stream.value(const [])),
         isOnlineProvider.overrideWithValue(true),
         syncStatusProvider.overrideWith(
@@ -455,6 +459,7 @@ void main() {
         ),
         syncServiceProvider.overrideWithValue(fakeSync),
         productsListProvider.overrideWith((ref) => Stream.value(const [])),
+        categoriesListProvider.overrideWith((ref) => Stream.value(const [])),
         customersListProvider.overrideWith((ref) => Stream.value(const [])),
         isOnlineProvider.overrideWithValue(true),
         syncStatusProvider.overrideWith(
@@ -521,5 +526,151 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(ShopSwitchNotifier.kLastUserId), 'shop-b');
     expect(prefs.getString(ShopSwitchNotifier.kLastUserEmail), 'shopb@grocery.lk');
+  });
+
+  testWidgets('WeightInputDialog kg mode supports 50g & 100g 1-tap spice chips',
+      (WidgetTester tester) async {
+    double? returnedQty;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                returnedQty = await showDialog<double>(
+                  context: context,
+                  builder: (_) => const WeightInputDialog(
+                    productName: 'මිරිස්කුඩු (Loose)',
+                    unit: 'kg',
+                    unitPrice: 1700,
+                    maxQty: 2.0,
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('50g'), findsOneWidget);
+    expect(find.text('100g'), findsOneWidget);
+    expect(find.text('250g'), findsOneWidget);
+    expect(find.text('500g'), findsOneWidget);
+
+    await tester.tap(find.text('50g'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add to Cart'));
+    await tester.pumpAndSettle();
+
+    expect(returnedQty, closeTo(0.05, 1e-6));
+  });
+
+  testWidgets('WeightInputDialog Max (Rs.) chip floors cleanly without stock error',
+      (WidgetTester tester) async {
+    double? returnedQty;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                returnedQty = await showDialog<double>(
+                  context: context,
+                  builder: (_) => const WeightInputDialog(
+                    productName: 'Loose Spice',
+                    unit: 'kg',
+                    unitPrice: 333.33,
+                    maxQty: 0.333, // 0.333 * 333.33 = 110.99889 -> rounds up to 111.00 if unfloored!
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('මුදල (Rs.)'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Max (110.99)'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add to Cart'));
+    await tester.pumpAndSettle();
+
+    expect(returnedQty, isNotNull);
+    expect(returnedQty!, lessThanOrEqualTo(0.333 + 1e-9));
+  });
+
+  test('AddEditProductScreen pack size helpers format and advance sizes cleanly',
+      () {
+    expect(
+      AddEditProductScreen.applyPackSize('Wijaya මිරිස්කුඩු', '50g'),
+      'Wijaya මිරිස්කුඩු 50g',
+    );
+    expect(
+      AddEditProductScreen.applyPackSize('Wijaya මිරිස්කුඩු 50g', '100g'),
+      'Wijaya මිරිස්කුඩු 100g',
+    );
+    expect(
+      AddEditProductScreen.suggestNextPackSize('Wijaya මිරිස්කුඩු 50g'),
+      'Wijaya මිරිස්කුඩු 100g',
+    );
+    expect(
+      AddEditProductScreen.suggestNextPackSize('Wijaya මිරිස්කුඩු 100g'),
+      'Wijaya මිරිස්කුඩු 250g',
+    );
+    expect(
+      AddEditProductScreen.suggestNextPackSize('Wijaya මිරිස්කුඩු 250g'),
+      'Wijaya මිරිස්කුඩු 500g',
+    );
+    expect(
+      AddEditProductScreen.suggestNextPackSize('Wijaya මිරිස්කුඩු 500g'),
+      'Wijaya මිරිස්කුඩු 1kg',
+    );
+  });
+
+  testWidgets('AddEditProductScreen shows quick pack sizes and pre-fills barcode',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          categoriesListProvider.overrideWith((ref) => Stream.value(const [])),
+        ],
+        child: const MaterialApp(
+          home: AddEditProductScreen(initialBarcode: '479100000999'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('479100000999'), findsOneWidget);
+    expect(find.text('50g'), findsOneWidget);
+    expect(find.text('100g'), findsOneWidget);
+    expect(find.text('250g'), findsOneWidget);
+    expect(find.text('500g'), findsOneWidget);
+    expect(find.text('Category (වර්ගය)'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Product Name (භාණ්ඩයේ නම)'),
+      'Wijaya තුනපහ',
+    );
+    await tester.tap(find.text('100g'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Wijaya තුනපහ 100g'), findsOneWidget);
   });
 }

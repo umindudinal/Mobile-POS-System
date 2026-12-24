@@ -16,6 +16,7 @@ import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../credit_ledger/presentation/customers_screen.dart';
 import '../../credit_ledger/providers/credit_provider.dart';
 import '../../products/presentation/add_edit_product_screen.dart';
+import '../../products/providers/categories_provider.dart';
 import '../../products/providers/product_list_provider.dart';
 import '../../reports/providers/reports_provider.dart';
 import '../../settings/presentation/printer_setup_screen.dart';
@@ -40,6 +41,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   final _searchCtrl = TextEditingController();
   String _searchQuery = '';
   _BillingFilter _filter = _BillingFilter.all;
+  String? _selectedCategoryId;
   bool _isSyncing = false;
   bool _isSeeding = false;
 
@@ -185,7 +187,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const AddEditProductScreen()),
+                MaterialPageRoute(
+                  builder: (_) => AddEditProductScreen(initialBarcode: code),
+                ),
               );
             },
           ),
@@ -578,6 +582,49 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                     ],
                   ),
                 ),
+                Builder(
+                  builder: (context) {
+                    final categories = ref
+                            .watch(categoriesListProvider)
+                            .asData
+                            ?.value ??
+                        const <Category>[];
+                    if (categories.isEmpty) return const SizedBox.shrink();
+                    final activeCatId = (_selectedCategoryId != null &&
+                            categories.any((c) => c.id == _selectedCategoryId))
+                        ? _selectedCategoryId
+                        : null;
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: SizedBox(
+                        height: 34,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            _FilterPill(
+                              label: 'All Categories',
+                              selected: activeCatId == null,
+                              onTap: () =>
+                                  setState(() => _selectedCategoryId = null),
+                            ),
+                            ...categories.map((cat) {
+                              return Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: _FilterPill(
+                                  label: cat.name,
+                                  selected: activeCatId == cat.id,
+                                  onTap: () => setState(
+                                    () => _selectedCategoryId = cat.id,
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -592,7 +639,20 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 subtitle: '$e',
               ),
               data: (products) {
+                final categories = ref
+                        .watch(categoriesListProvider)
+                        .asData
+                        ?.value ??
+                    const <Category>[];
+                final activeCatId = (_selectedCategoryId != null &&
+                        categories.any((c) => c.id == _selectedCategoryId))
+                    ? _selectedCategoryId
+                    : null;
+
                 final filtered = products.where((p) {
+                  if (activeCatId != null && p.categoryId != activeCatId) {
+                    return false;
+                  }
                   if (_searchQuery.isNotEmpty) {
                     final matchesName =
                         p.name.toLowerCase().contains(_searchQuery);
@@ -631,7 +691,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                     },
                     secondaryActionLabel: _isSeeding
                         ? 'Loading Sample Items...'
-                        : 'Load 16 Sample Products',
+                        : 'Load Sample Products',
                     secondaryActionIcon: Icons.auto_awesome_outlined,
                     onSecondaryAction: _isSeeding ? null : _loadSampleProducts,
                   );
@@ -649,6 +709,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       setState(() {
                         _searchQuery = '';
                         _filter = _BillingFilter.all;
+                        _selectedCategoryId = null;
                       });
                     },
                   );

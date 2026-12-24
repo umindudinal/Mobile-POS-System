@@ -33,13 +33,32 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
   List<double> get _weightPresets {
     switch (widget.unit.toLowerCase()) {
       case 'g':
-        return const [100, 250, 500, 750, 1000];
+        return const [25, 50, 100, 250, 500, 1000];
       case 'kg':
+        return const [0.05, 0.1, 0.25, 0.5, 1.0, 2.0];
       case 'l':
-        return const [0.25, 0.5, 1.0, 1.5, 2.0, 5.0];
+        return const [0.25, 0.5, 1.0, 2.0, 5.0];
       default:
         return const [0.25, 0.5, 1.0, 2.0];
     }
+  }
+
+  String _formatPresetLabel(double val) {
+    final unit = widget.unit.toLowerCase();
+    if (unit == 'kg' && val < 1.0) {
+      return '${(val * 1000).round()}g';
+    }
+    if (unit == 'g' && val >= 1000 && val % 1000 == 0) {
+      return '${(val / 1000).round()} kg';
+    }
+    if (unit == 'l' && val < 1.0) {
+      return '${(val * 1000).round()}ml';
+    }
+    return '${_formatQty(val)} ${widget.unit}';
+  }
+
+  double _safeMaxAmount(double maxAmount) {
+    return (maxAmount * 100).floorToDouble() / 100.0;
   }
 
   String _formatQty(double v) {
@@ -296,9 +315,13 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
                       }),
                       if (maxAmount != null && maxAmount > 0)
                         ActionChip(
-                          label: Text('Max (${_formatAmount(maxAmount)})'),
+                          label: Text(
+                            'Max (${_formatAmount(_safeMaxAmount(maxAmount))})',
+                          ),
                           visualDensity: VisualDensity.compact,
-                          onPressed: () => _setValue(_formatAmount(maxAmount)),
+                          onPressed: () => _setValue(
+                            _formatAmount(_safeMaxAmount(maxAmount)),
+                          ),
                         ),
                     ]
                   : [
@@ -307,7 +330,7 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
                         final isSelected =
                             !disabled && (qty - val).abs() < 0.0001;
                         return ChoiceChip(
-                          label: Text('${_formatQty(val)} ${widget.unit}'),
+                          label: Text(_formatPresetLabel(val)),
                           selected: isSelected,
                           onSelected: disabled
                               ? null

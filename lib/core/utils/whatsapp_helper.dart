@@ -94,6 +94,94 @@ class WhatsAppHelper {
     return false;
   }
 
+  static String buildReportSummaryMessage({
+    required String shopName,
+    required String periodLabel,
+    required double totalSales,
+    required int billCount,
+    required double cashSales,
+    required double creditCollections,
+    required double creditSales,
+    required double totalProfit,
+    required double totalDiscounts,
+    required double totalCreditDue,
+    required int lowStockCount,
+    required List<({String name, String qtyText, double revenue})> topItems,
+    required bool isSinhala,
+  }) {
+    final safeShop = shopName.trim().isEmpty ? 'Grocery POS' : shopName.trim();
+    final cashInDrawer = cashSales + creditCollections;
+    final buf = StringBuffer();
+
+    if (isSinhala) {
+      buf.writeln('📊 *$safeShop — විකුණුම් වාර්තාව*');
+      buf.writeln('📅 $periodLabel');
+      buf.writeln('──────────────────');
+      buf.writeln('• මුළු විකුණුම්: *${CurrencyFormatter.format(totalSales)}* ($billCount බිල්)');
+      if (totalDiscounts > 0) {
+        buf.writeln('• වට්ටම් (Discounts): -${CurrencyFormatter.format(totalDiscounts)}');
+      }
+      buf.writeln('• ඇස්තමේන්තු ලාභය: ${CurrencyFormatter.format(totalProfit)}');
+      buf.writeln('');
+      buf.writeln('💵 *Cash Drawer සාරාංශය*');
+      buf.writeln('• මුදල් විකුණුම් (Cash): ${CurrencyFormatter.format(cashSales)}');
+      buf.writeln('• ලැබුණු ණය ගෙවීම්: +${CurrencyFormatter.format(creditCollections)}');
+      buf.writeln('• *අතේ තියෙන්න ඕන මුදල: ${CurrencyFormatter.format(cashInDrawer)}*');
+      buf.writeln('');
+      buf.writeln('📒 *ණය තොරතුරු*');
+      buf.writeln('• අලුත් ණය බිල්: ${CurrencyFormatter.format(creditSales)}');
+      buf.writeln('• මුළු හිඟ ණය: ${CurrencyFormatter.format(totalCreditDue)}');
+      if (topItems.isNotEmpty) {
+        buf.writeln('');
+        buf.writeln('🏆 *වැඩියෙන්ම විකිණුණු භාණ්ඩ*');
+        for (var i = 0; i < topItems.length; i++) {
+          final item = topItems[i];
+          buf.writeln(
+            '${i + 1}. ${item.name} (${item.qtyText}) — ${CurrencyFormatter.format(item.revenue)}',
+          );
+        }
+      }
+      if (lowStockCount > 0) {
+        buf.writeln('');
+        buf.writeln('⚠️ අඩු තොග භාණ්ඩ: $lowStockCount');
+      }
+      return buf.toString().trim();
+    }
+
+    buf.writeln('📊 *$safeShop — Sales Report*');
+    buf.writeln('📅 $periodLabel');
+    buf.writeln('──────────────────');
+    buf.writeln('• Total Sales: *${CurrencyFormatter.format(totalSales)}* ($billCount bills)');
+    if (totalDiscounts > 0) {
+      buf.writeln('• Discounts: -${CurrencyFormatter.format(totalDiscounts)}');
+    }
+    buf.writeln('• Est. Profit: ${CurrencyFormatter.format(totalProfit)}');
+    buf.writeln('');
+    buf.writeln('💵 *Cash Drawer Summary*');
+    buf.writeln('• Cash Sales: ${CurrencyFormatter.format(cashSales)}');
+    buf.writeln('• Credit Collected: +${CurrencyFormatter.format(creditCollections)}');
+    buf.writeln('• *Expected Cash in Drawer: ${CurrencyFormatter.format(cashInDrawer)}*');
+    buf.writeln('');
+    buf.writeln('📒 *Credit Summary*');
+    buf.writeln('• New Credit Sales: ${CurrencyFormatter.format(creditSales)}');
+    buf.writeln('• Total Credit Due: ${CurrencyFormatter.format(totalCreditDue)}');
+    if (topItems.isNotEmpty) {
+      buf.writeln('');
+      buf.writeln('🏆 *Top Selling Items*');
+      for (var i = 0; i < topItems.length; i++) {
+        final item = topItems[i];
+        buf.writeln(
+          '${i + 1}. ${item.name} (${item.qtyText}) — ${CurrencyFormatter.format(item.revenue)}',
+        );
+      }
+    }
+    if (lowStockCount > 0) {
+      buf.writeln('');
+      buf.writeln('⚠️ Low Stock Alerts: $lowStockCount items');
+    }
+    return buf.toString().trim();
+  }
+
   static Future<bool> launchPhoneCall(String phone) async {
     final cleaned = phone.replaceAll(RegExp(r'[^0-9+]'), '');
     if (cleaned.isEmpty) return false;

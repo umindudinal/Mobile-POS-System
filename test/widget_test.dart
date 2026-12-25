@@ -23,6 +23,7 @@ import 'package:pos_system/features/products/presentation/add_edit_product_scree
 import 'package:pos_system/features/products/providers/categories_provider.dart';
 import 'package:pos_system/features/products/providers/product_list_provider.dart';
 import 'package:pos_system/features/reports/presentation/bill_history_screen.dart';
+import 'package:pos_system/features/reports/presentation/daily_report_screen.dart';
 import 'package:pos_system/features/reports/providers/reports_provider.dart';
 import 'package:pos_system/features/settings/providers/owner_pin_provider.dart';
 import 'package:pos_system/features/settings/providers/shop_settings_provider.dart';
@@ -1197,5 +1198,130 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('VOIDED / REFUNDED'), findsOneWidget);
     expect(find.text('Void / Refund Bill'), findsNothing);
+  });
+
+  test('ReportFilterState and Cash Drawer math compute periods & summaries accurately',
+      () {
+    final now = DateTime(2026, 12, 25, 15, 30);
+
+    final today = ReportFilterState.forPeriod(ReportPeriod.today, now: now);
+    expect(today.startDate, DateTime(2026, 12, 25));
+    expect(today.endDate, DateTime(2026, 12, 26));
+
+    final week = ReportFilterState.forPeriod(ReportPeriod.week, now: now);
+    expect(week.startDate, DateTime(2026, 12, 19));
+    expect(week.endDate, DateTime(2026, 12, 26));
+
+    final month = ReportFilterState.forPeriod(ReportPeriod.month, now: now);
+    expect(month.startDate, DateTime(2026, 12, 1));
+    expect(month.endDate, DateTime(2026, 12, 26));
+
+    const data = DailyReportData(
+      totalSales: 15000,
+      totalProfit: 2800,
+      billCount: 12,
+      totalCreditBalance: 4500,
+      lowStockProducts: [],
+      cashSales: 10000,
+      creditSales: 5000,
+      creditCollections: 2500,
+      totalDiscounts: 300,
+    );
+    expect(data.cashInDrawer, 12500);
+
+    final enSummary = WhatsAppHelper.buildReportSummaryMessage(
+      shopName: 'Perera Grocery',
+      periodLabel: '25 Dec 2026',
+      totalSales: data.totalSales,
+      billCount: data.billCount,
+      cashSales: data.cashSales,
+      creditCollections: data.creditCollections,
+      creditSales: data.creditSales,
+      totalProfit: data.totalProfit,
+      totalDiscounts: data.totalDiscounts,
+      totalCreditDue: data.totalCreditBalance,
+      lowStockCount: 0,
+      topItems: const [(name: 'Samba Rice', qtyText: '10 kg', revenue: 2450)],
+      isSinhala: false,
+    );
+    expect(enSummary, contains('Expected Cash in Drawer: Rs. 12,500.00'));
+    expect(enSummary, contains('Samba Rice'));
+
+    final siSummary = WhatsAppHelper.buildReportSummaryMessage(
+      shopName: 'Perera Grocery',
+      periodLabel: '25 Dec 2026',
+      totalSales: data.totalSales,
+      billCount: data.billCount,
+      cashSales: data.cashSales,
+      creditCollections: data.creditCollections,
+      creditSales: data.creditSales,
+      totalProfit: data.totalProfit,
+      totalDiscounts: data.totalDiscounts,
+      totalCreditDue: data.totalCreditBalance,
+      lowStockCount: 1,
+      topItems: const [],
+      isSinhala: true,
+    );
+    expect(siSummary, contains('අතේ තියෙන්න ඕන මුදල: Rs. 12,500.00'));
+  });
+
+  testWidgets('DailyReportScreen renders Period pills, Cash Drawer, and Top Selling items',
+      (WidgetTester tester) async {
+    const sampleReport = DailyReportData(
+      totalSales: 12000,
+      totalProfit: 2200,
+      billCount: 8,
+      totalCreditBalance: 3000,
+      lowStockProducts: [],
+      cashSales: 8500,
+      creditSales: 3500,
+      creditCollections: 1500,
+      totalDiscounts: 200,
+      topProducts: [
+        TopProductSummary(
+          productKey: 'p1',
+          productName: 'Samba Rice',
+          unit: 'kg',
+          qtySold: 20,
+          totalRevenue: 4900,
+          totalProfit: 600,
+        ),
+        TopProductSummary(
+          productKey: 'p2',
+          productName: 'Wijaya Chili Powder 100g',
+          unit: 'pcs',
+          qtySold: 12,
+          totalRevenue: 3480,
+          totalProfit: 540,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dailyReportProvider.overrideWith((ref) async => sampleReport),
+        ],
+        child: const MaterialApp(
+          home: DailyReportScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('7 Days'), findsOneWidget);
+    expect(find.text('This Month'), findsOneWidget);
+    expect(find.text('Custom'), findsOneWidget);
+
+    expect(find.text('Cash Drawer Summary'), findsOneWidget);
+    expect(find.text('Expected Cash in Drawer'), findsOneWidget);
+    expect(find.text('Rs. 10,000.00'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('Top Selling Products'), findsOneWidget);
+    expect(find.text('Samba Rice'), findsOneWidget);
+    expect(find.text('Wijaya Chili Powder 100g'), findsOneWidget);
   });
 }

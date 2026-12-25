@@ -1,7 +1,100 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+
+enum ReportPeriod { today, week, month, custom }
+
+class ReportFilterState {
+  final ReportPeriod period;
+  final DateTime startDate; // inclusive, 00:00:00
+  final DateTime endDate; // exclusive, next day 00:00:00
+
+  const ReportFilterState({
+    required this.period,
+    required this.startDate,
+    required this.endDate,
+  });
+
+  factory ReportFilterState.forPeriod(ReportPeriod period, {DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final startOfToday = DateTime(ref.year, ref.month, ref.day);
+    final endOfToday = startOfToday.add(const Duration(days: 1));
+
+    switch (period) {
+      case ReportPeriod.today:
+        return ReportFilterState(
+          period: ReportPeriod.today,
+          startDate: startOfToday,
+          endDate: endOfToday,
+        );
+      case ReportPeriod.week:
+        return ReportFilterState(
+          period: ReportPeriod.week,
+          startDate: startOfToday.subtract(const Duration(days: 6)),
+          endDate: endOfToday,
+        );
+      case ReportPeriod.month:
+        return ReportFilterState(
+          period: ReportPeriod.month,
+          startDate: DateTime(ref.year, ref.month, 1),
+          endDate: endOfToday,
+        );
+      case ReportPeriod.custom:
+        return ReportFilterState(
+          period: ReportPeriod.custom,
+          startDate: startOfToday,
+          endDate: endOfToday,
+        );
+    }
+  }
+
+  DateTime get inclusiveEndDate => endDate.subtract(const Duration(days: 1));
+}
+
+class ReportFilterNotifier extends StateNotifier<ReportFilterState> {
+  ReportFilterNotifier()
+      : super(ReportFilterState.forPeriod(ReportPeriod.today));
+
+  void selectPeriod(ReportPeriod period) {
+    state = ReportFilterState.forPeriod(period);
+  }
+
+  void selectCustomRange(DateTime start, DateTime endInclusive) {
+    final s = DateTime(start.year, start.month, start.day);
+    final e = DateTime(endInclusive.year, endInclusive.month, endInclusive.day)
+        .add(const Duration(days: 1));
+    state = ReportFilterState(
+      period: ReportPeriod.custom,
+      startDate: s,
+      endDate: e.isAfter(s) ? e : s.add(const Duration(days: 1)),
+    );
+  }
+}
+
+final reportFilterProvider =
+    StateNotifierProvider<ReportFilterNotifier, ReportFilterState>((ref) {
+  return ReportFilterNotifier();
+});
+
+class TopProductSummary {
+  final String productKey;
+  final String productName;
+  final String unit;
+  final double qtySold;
+  final double totalRevenue;
+  final double totalProfit;
+
+  const TopProductSummary({
+    required this.productKey,
+    required this.productName,
+    required this.unit,
+    required this.qtySold,
+    required this.totalRevenue,
+    required this.totalProfit,
+  });
+}
 
 class DailyReportData {
   final double totalSales;
@@ -9,6 +102,12 @@ class DailyReportData {
   final int billCount;
   final double totalCreditBalance;
   final List<Product> lowStockProducts;
+  final double cashSales;
+  final double creditSales;
+  final double creditCollections;
+  final double totalDiscounts;
+  final int voidedBillCount;
+  final List<TopProductSummary> topProducts;
 
   const DailyReportData({
     required this.totalSales,
@@ -16,63 +115,153 @@ class DailyReportData {
     required this.billCount,
     required this.totalCreditBalance,
     required this.lowStockProducts,
+    this.cashSales = 0.0,
+    this.creditSales = 0.0,
+    this.creditCollections = 0.0,
+    this.totalDiscounts = 0.0,
+    this.voidedBillCount = 0,
+    this.topProducts = const [],
   });
+
+  /// Expected physical cash in drawer = Cash Sales + Credit Payments Collected.
+  double get cashInDrawer => cashSales + creditCollections;
 }
 
 final dailyReportProvider =
     FutureProvider.autoDispose<DailyReportData>((ref) async {
   final db = ref.watch(appDatabaseProvider);
+  final filter = ref.watch(reportFilterProvider);
 
-  final now = DateTime.now();
-  final startOfDay = DateTime(now.year, now.month, now.day);
-  final endOfDay = startOfDay.add(const Duration(days: 1));
-
-  // 1. Fetch only completed (non-voided) sales for today
-  final todaySales = await (db.select(db.sales)
+  // 1. Fetch all sales in selected period
+  final periodSales = await (db.select(db.sales)
         ..where((t) =>
-            t.status.equals('completed') &
-            t.createdAt.isBiggerOrEqualValue(startOfDay) &
-            t.createdAt.isSmallerThanValue(endOfDay)))
+            t.createdAt.isBiggerOrEqualValue(filter.startDate) &
+            t.createdAt.isSmallerThanValue(filter.endDate)))
       .get();
 
   double totalSales = 0.0;
+  double cashSales = 0.0;
+  double creditSales = 0.0;
   double totalDiscounts = 0.0;
-  final saleIds = <String>[];
-  for (final s in todaySales) {
+  int completedCount = 0;
+  int voidedCount = 0;
+  final completedSaleIds = <String>[];
+
+  for (final s in periodSales) {
+    if (s.status != 'completed') {
+      voidedCount++;
+      continue;
+    }
+    completedCount++;
+    completedSaleIds.add(s.id);
     totalSales += s.totalAmount;
     totalDiscounts += s.discount;
-    saleIds.add(s.id);
-  }
 
-  // 2. Calculate net estimated profit = sum((unitPrice - costPrice) * qty) - discounts
-  double totalProfit = 0.0;
-  if (saleIds.isNotEmpty) {
-    final items = await (db.select(db.saleItems)
-          ..where((t) => t.saleId.isIn(saleIds)))
-        .get();
-    for (final item in items) {
-      totalProfit += (item.unitPrice - item.costPrice) * item.qty;
+    final paidClamped = s.paidAmount.clamp(0.0, s.totalAmount);
+    final unpaid = (s.totalAmount - paidClamped).clamp(0.0, double.infinity);
+
+    if (s.paymentMethod == 'cash') {
+      cashSales += s.totalAmount;
+    } else {
+      cashSales += paidClamped;
+      creditSales += unpaid;
     }
-    totalProfit -= totalDiscounts;
   }
 
-  // 3. Total outstanding credit balance across all customers
-  final customers = await db.select(db.customers).get();
-  final totalCredit = customers.fold(0.0, (sum, c) => sum + c.creditBalance);
+  // 2. Fetch credit payments collected during selected period
+  final periodPayments = await (db.select(db.creditPayments)
+        ..where((t) =>
+            t.createdAt.isBiggerOrEqualValue(filter.startDate) &
+            t.createdAt.isSmallerThanValue(filter.endDate)))
+      .get();
+  final creditCollections =
+      periodPayments.fold(0.0, (sum, cp) => sum + cp.amount);
 
-  // 4. Low-stock active products
+  // 3. Load active products (for low stock & unit lookup for top sellers)
   final allProducts = await (db.select(db.products)
         ..where((t) => t.isActive.equals(true)))
       .get();
+  final unitByProductId = {for (final p in allProducts) p.id: p.unit};
   final lowStock =
       allProducts.where((p) => p.stockQty <= p.lowStockAlert).toList();
+
+  // 4. Calculate net profit (after discounts) & aggregate Top Selling products
+  double totalProfit = 0.0;
+  final topProducts = <TopProductSummary>[];
+  if (completedSaleIds.isNotEmpty) {
+    final items = await (db.select(db.saleItems)
+          ..where((t) => t.saleId.isIn(completedSaleIds)))
+        .get();
+
+    final agg = <String, ({
+      String name,
+      String unit,
+      double qty,
+      double revenue,
+      double profit,
+    })>{};
+
+    for (final item in items) {
+      final itemProfit = (item.unitPrice - item.costPrice) * item.qty;
+      totalProfit += itemProfit;
+
+      final key = item.productId ?? item.productName.trim().toLowerCase();
+      final unit = item.productId != null
+          ? (unitByProductId[item.productId!] ?? 'pcs')
+          : 'pcs';
+      final prev = agg[key];
+      if (prev == null) {
+        agg[key] = (
+          name: item.productName,
+          unit: unit,
+          qty: item.qty,
+          revenue: item.totalPrice,
+          profit: itemProfit,
+        );
+      } else {
+        agg[key] = (
+          name: prev.name,
+          unit: prev.unit,
+          qty: prev.qty + item.qty,
+          revenue: prev.revenue + item.totalPrice,
+          profit: prev.profit + itemProfit,
+        );
+      }
+    }
+    totalProfit -= totalDiscounts;
+
+    final sorted = agg.entries.toList()
+      ..sort((a, b) => b.value.revenue.compareTo(a.value.revenue));
+    for (final entry in sorted.take(5)) {
+      topProducts.add(
+        TopProductSummary(
+          productKey: entry.key,
+          productName: entry.value.name,
+          unit: entry.value.unit,
+          qtySold: entry.value.qty,
+          totalRevenue: entry.value.revenue,
+          totalProfit: entry.value.profit,
+        ),
+      );
+    }
+  }
+
+  // 5. Total outstanding credit across all customers
+  final customers = await db.select(db.customers).get();
+  final totalCredit = customers.fold(0.0, (sum, c) => sum + c.creditBalance);
 
   return DailyReportData(
     totalSales: totalSales,
     totalProfit: totalProfit,
-    billCount: todaySales.length,
+    billCount: completedCount,
     totalCreditBalance: totalCredit,
     lowStockProducts: lowStock,
+    cashSales: cashSales,
+    creditSales: creditSales,
+    creditCollections: creditCollections,
+    totalDiscounts: totalDiscounts,
+    voidedBillCount: voidedCount,
+    topProducts: topProducts,
   );
 });
 

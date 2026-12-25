@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../providers/auth_provider.dart';
@@ -60,10 +61,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
 
         if (mounted && !signedInImmediately) {
+          final s = ref.read(appStringsProvider);
           setState(() {
             _isSignUp = false;
-            _infoMessage =
-                'Account එක හැදුණා! ඔබේ Email inbox එකේ තියෙන confirmation link එක click කරලා Sign In වෙන්න.';
+            _infoMessage = s.t(
+              'Account created! Please open the confirmation link in your email inbox and sign in.',
+              'Account එක හැදුණා! ඔබේ Email inbox එකේ තියෙන confirmation link එක click කරලා Sign In වෙන්න.',
+            );
           });
         }
       } else {
@@ -86,30 +90,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _showForgotPasswordDialog() async {
+    final s = ref.read(appStringsProvider);
     final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
     final submitted = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text(
-          'Reset Password',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        title: Text(
+          s.t('Reset Password', 'Password Reset කරන්න'),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'ඔබේ Email ලිපිනය ඇතුළත් කරන්න. Password reset link එකක් එවනු ඇත.',
-                style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+              Text(
+                s.t(
+                  'Enter your email address. We will send you a password reset link.',
+                  'ඔබේ Email ලිපිනය ඇතුළත් කරන්න. Password reset link එකක් එවනු ඇත.',
+                ),
+                style:
+                    const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: resetEmailCtrl,
                 keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  prefixIcon: Icon(Icons.email_outlined),
+                decoration: InputDecoration(
+                  labelText: s.t('Email', 'Email ලිපිනය'),
+                  prefixIcon: const Icon(Icons.email_outlined),
                 ),
               ),
             ],
@@ -118,11 +127,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(s.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Send Link'),
+            child: Text(s.t('Send Link', 'Link එක යවන්න')),
           ),
         ],
       ),
@@ -136,9 +145,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         await ref.read(authServiceProvider).sendPasswordReset(email);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               backgroundColor: AppTheme.primaryGreen,
-              content: Text('Password reset email එක යැව්වා. Inbox බලන්න.'),
+              content: Text(
+                s.t(
+                  'Password reset email sent. Please check your inbox.',
+                  'Password reset email එක යැව්වා. Inbox බලන්න.',
+                ),
+              ),
             ),
           );
         }
@@ -157,16 +171,51 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
+    final language = ref.watch(appLanguageProvider);
+
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: SegmentedButton<AppLanguage>(
+                      segments: const [
+                        ButtonSegment(
+                          value: AppLanguage.en,
+                          label: Text('English'),
+                        ),
+                        ButtonSegment(
+                          value: AppLanguage.si,
+                          label: Text('සිංහල'),
+                        ),
+                      ],
+                      selected: {language},
+                      showSelectedIcon: false,
+                      style: ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                        textStyle: WidgetStateProperty.all(
+                          const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      onSelectionChanged: (sel) {
+                        ref
+                            .read(appLanguageProvider.notifier)
+                            .setLanguage(sel.first);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   // Brand Hero Header
                   Container(
                     padding: const EdgeInsets.all(22),
@@ -211,10 +260,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'ආරක්ෂිත Cloud Sync සමඟ ඔබේ කඩේ POS පද්ධතිය',
+                        Text(
+                          s.t(
+                            'Offline-first POS system with secure Cloud Sync',
+                            'ආරක්ෂිත Cloud Sync සමඟ ඔබේ කඩේ POS පද්ධතිය',
+                          ),
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 13,
                           ),
@@ -235,16 +287,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             SegmentedButton<bool>(
-                              segments: const [
+                              segments: [
                                 ButtonSegment(
                                   value: false,
-                                  label: Text('Sign In'),
-                                  icon: Icon(Icons.login_rounded, size: 18),
+                                  label: Text(s.t('Sign In', 'Sign In')),
+                                  icon: const Icon(Icons.login_rounded, size: 18),
                                 ),
                                 ButtonSegment(
                                   value: true,
-                                  label: Text('Register'),
-                                  icon: Icon(Icons.person_add_outlined,
+                                  label: Text(s.t('Register', 'ලියාපදිංචිය')),
+                                  icon: const Icon(Icons.person_add_outlined,
                                       size: 18),
                                 ),
                               ],
@@ -326,10 +378,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               TextFormField(
                                 controller: _shopNameCtrl,
                                 textCapitalization: TextCapitalization.words,
-                                decoration: const InputDecoration(
-                                  labelText: 'Shop Name (කඩේ නම - Optional)',
+                                decoration: InputDecoration(
+                                  labelText: s.t(
+                                    'Shop Name (Optional)',
+                                    'කඩේ නම (විකල්පයි)',
+                                  ),
                                   hintText: 'e.g., Perera Super Grocery',
-                                  prefixIcon: Icon(Icons.store_outlined),
+                                  prefixIcon: const Icon(Icons.store_outlined),
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -339,15 +394,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               controller: _emailCtrl,
                               keyboardType: TextInputType.emailAddress,
                               autofillHints: const [AutofillHints.email],
-                              decoration: const InputDecoration(
-                                labelText: 'Email Address',
+                              decoration: InputDecoration(
+                                labelText: s.t('Email Address', 'Email ලිපිනය'),
                                 hintText: 'shop@example.com',
-                                prefixIcon: Icon(Icons.email_outlined),
+                                prefixIcon: const Icon(Icons.email_outlined),
                               ),
                               validator: (v) {
                                 final val = v?.trim() ?? '';
                                 if (val.isEmpty || !val.contains('@')) {
-                                  return 'වලංගු Email ලිපිනයක් ඇතුළත් කරන්න';
+                                  return s.t(
+                                    'Enter a valid email address',
+                                    'වලංගු Email ලිපිනයක් ඇතුළත් කරන්න',
+                                  );
                                 }
                                 return null;
                               },
@@ -362,7 +420,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ? const [AutofillHints.newPassword]
                                   : const [AutofillHints.password],
                               decoration: InputDecoration(
-                                labelText: 'Password',
+                                labelText: s.t('Password', 'මුරපදය (Password)'),
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
                                   icon: Icon(
@@ -377,7 +435,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ),
                               validator: (v) {
                                 if (v == null || v.length < 6) {
-                                  return 'Password එක අවම අකුරු 6ක් විය යුතුයි';
+                                  return s.t(
+                                    'Password must be at least 6 characters',
+                                    'Password එක අවම අකුරු 6ක් විය යුතුයි',
+                                  );
                                 }
                                 return null;
                               },
@@ -388,13 +449,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               TextFormField(
                                 controller: _confirmPasswordCtrl,
                                 obscureText: _obscurePassword,
-                                decoration: const InputDecoration(
-                                  labelText: 'Confirm Password',
-                                  prefixIcon: Icon(Icons.lock_reset_outlined),
+                                decoration: InputDecoration(
+                                  labelText: s.t(
+                                    'Confirm Password',
+                                    'Password නැවත ඇතුළත් කරන්න',
+                                  ),
+                                  prefixIcon:
+                                      const Icon(Icons.lock_reset_outlined),
                                 ),
                                 validator: (v) {
                                   if (v != _passwordCtrl.text) {
-                                    return 'Password දෙක සමාන නෑ';
+                                    return s.t(
+                                      'Passwords do not match',
+                                      'Password දෙක සමාන නෑ',
+                                    );
                                   }
                                   return null;
                                 },
@@ -408,7 +476,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   onPressed: _isSubmitting
                                       ? null
                                       : _showForgotPasswordDialog,
-                                  child: const Text('Forgot Password?'),
+                                  child: Text(
+                                    s.t('Forgot Password?', 'Password අමතකද?'),
+                                  ),
                                 ),
                               ),
                             ] else
@@ -416,8 +486,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                             PrimaryButton(
                               label: _isSignUp
-                                  ? 'Create Shop Account'
-                                  : 'Sign In to POS',
+                                  ? s.t('Create Shop Account', 'කඩේ ගිණුම සාදන්න')
+                                  : s.t('Sign In to POS', 'POS වෙත පිවිසෙන්න'),
                               icon: _isSignUp
                                   ? Icons.person_add_rounded
                                   : Icons.login_rounded,
@@ -442,18 +512,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       color: AppTheme.primaryLight,
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.verified_user_outlined,
                           size: 18,
                           color: AppTheme.primaryGreen,
                         ),
-                        SizedBox(width: 10),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'එක පාරක් login වුණාට පස්සේ internet නැතුවත් (Offline) බිල් දාන්න පුළුවන්.',
-                            style: TextStyle(
+                            s.t(
+                              'Once signed in, you can keep billing even without internet (Offline).',
+                              'එක පාරක් login වුණාට පස්සේ internet නැතුවත් (Offline) බිල් දාන්න පුළුවන්.',
+                            ),
+                            style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.primaryDark,

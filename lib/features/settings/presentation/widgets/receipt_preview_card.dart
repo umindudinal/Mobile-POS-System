@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/l10n/app_language_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 
 class SettingsSectionCard extends StatelessWidget {
@@ -62,7 +64,7 @@ class SettingsSectionCard extends StatelessWidget {
   }
 }
 
-class LiveReceiptPreviewCard extends StatelessWidget {
+class LiveReceiptPreviewCard extends ConsumerWidget {
   final String shopName;
   final String shopAddress;
   final String shopPhone;
@@ -81,7 +83,8 @@ class LiveReceiptPreviewCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     final previewName =
         shopName.trim().isEmpty ? 'My Grocery Shop' : shopName.trim();
     final previewAddress = shopAddress.trim();
@@ -89,8 +92,11 @@ class LiveReceiptPreviewCard extends StatelessWidget {
     final previewFooter = receiptFooter.trim();
 
     return SettingsSectionCard(
-      title: 'Live Receipt Preview',
-      subtitle: 'ඔබේ බිල් පත්‍රය print වන ආකාරය ($paperWidthMm mm)',
+      title: s.t('Live Receipt Preview', 'බිල් පත්‍ර පෙරදසුන (Preview)'),
+      subtitle: s.t(
+        'How your printed receipt will look ($paperWidthMm mm)',
+        'ඔබේ බිල් පත්‍රය print වන ආකාරය ($paperWidthMm mm)',
+      ),
       icon: Icons.receipt_long_rounded,
       children: [
         Center(

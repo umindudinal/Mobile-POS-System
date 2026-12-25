@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -16,34 +17,40 @@ class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
+    final s = ref.read(appStringsProvider);
     final pendingCount = ref.read(syncStatusProvider).value?.pendingCount ?? 0;
     final warningLine = pendingCount > 0
-        ? 'දැනට Cloud Backup නොකළ items $pendingCountක් තියෙනවා.\n\n'
+        ? s.t(
+            'You currently have $pendingCount items not yet backed up to Cloud.\n\n',
+            'දැනට Cloud Backup නොකළ items $pendingCountක් තියෙනවා.\n\n',
+          )
         : '';
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text(
-          'Sign Out?',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        title: Text(
+          s.t('Sign Out?', 'ඉවත් වෙන්නද (Sign Out)?'),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         content: Text(
           '$warningLine'
-          'ඔබ නැවත මේ account එකෙන්ම sign in වුණොත් phone එකේ තියෙන local data නැති වෙන්නේ නෑ.\n'
-          'හැබැයි වෙනත් කඩේක email එකකින් log වුණොත් පරණ local data clear කරනවා.',
+          '${s.t(
+            'Signing back in with this same account will keep all local data on this device.\nHowever, signing in with a different shop account will clear previous local data.',
+            'ඔබ නැවත මේ account එකෙන්ම sign in වුණොත් phone එකේ තියෙන local data නැති වෙන්නේ නෑ.\nහැබැයි වෙනත් කඩේක email එකකින් log වුණොත් පරණ local data clear කරනවා.',
+          )}',
           style: const TextStyle(fontSize: 13.5, color: AppTheme.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(s.cancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: AppTheme.dangerFg,
             ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sign Out'),
+            child: Text(s.signOut),
           ),
         ],
       ),
@@ -60,7 +67,7 @@ class SettingsScreen extends ConsumerWidget {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               backgroundColor: AppTheme.dangerFg,
-              content: Text('Sign out failed: $e'),
+              content: Text('${s.t('Sign out failed', 'Sign out අසාර්ථකයි')}: $e'),
             ),
           );
         }
@@ -70,6 +77,8 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
+    final language = ref.watch(appLanguageProvider);
     final authUser = ref.watch(currentAuthUserProvider);
     final settings = ref.watch(shopSettingsProvider);
     final pinState = ref.watch(ownerPinProvider);
@@ -79,10 +88,10 @@ class SettingsScreen extends ConsumerWidget {
 
     final pendingCount = syncStatus?.pendingCount ?? 0;
     final backupBadgeLabel = !isOnline
-        ? 'Offline'
+        ? s.offline
         : pendingCount > 0
-            ? '$pendingCount pending'
-            : 'Synced';
+            ? s.t('$pendingCount pending', '$pendingCountක් ඉතිරියි')
+            : s.t('Synced', 'Sync වෙලා');
     final backupBadgeBg = !isOnline
         ? AppTheme.dangerBg
         : pendingCount > 0
@@ -96,7 +105,7 @@ class SettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Settings (සැකසුම්)'),
+        title: Text(s.settingsTitle),
         actions: const [
           OwnerLockActionButton(),
         ],
@@ -158,7 +167,10 @@ class SettingsScreen extends ConsumerWidget {
                           Text(
                             authUser != null && authUser.email.isNotEmpty
                                 ? authUser.email
-                                : 'Tap to edit shop details & logo',
+                                : s.t(
+                                    'Tap to edit shop details & logo',
+                                    'කඩේ විස්තර සහ Logo වෙනස් කිරීමට tap කරන්න',
+                                  ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -194,7 +206,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
 
           const SizedBox(height: 18),
-          const _GroupLabel('SHOP & GENERAL'),
+          _GroupLabel(s.t('SHOP & GENERAL', 'කඩේ සහ සාමාන්‍ය')),
           const SizedBox(height: 8),
 
           Card(
@@ -205,8 +217,11 @@ class SettingsScreen extends ConsumerWidget {
                   icon: Icons.storefront_rounded,
                   iconBg: AppTheme.primaryLight,
                   iconColor: AppTheme.primaryGreen,
-                  title: 'Shop Profile',
-                  subtitle: 'කඩේ නම, ලිපිනය, Phone, Logo සහ බිල් Footer',
+                  title: s.shopProfileTitle,
+                  subtitle: s.t(
+                    'Shop name, address, phone, logo & receipt footer',
+                    'කඩේ නම, ලිපිනය, Phone, Logo සහ බිල් Footer',
+                  ),
                   onTap: () {
                     Navigator.push(
                       context,
@@ -218,12 +233,15 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const Divider(height: 1, indent: 68),
                 _SettingsMenuTile(
-                  icon: Icons.print_rounded,
+                  icon: Icons.tune_rounded,
                   iconBg: AppTheme.infoBg,
                   iconColor: AppTheme.infoFg,
-                  title: 'General & Printer',
+                  title: s.generalPrinterTitle,
                   subtitle:
-                      '${settings.paperWidthMm}mm • Auto-Print ${settings.autoPrintReceipt ? 'ON' : 'OFF'} • Bluetooth Setup',
+                      '${language.displayName} • ${settings.paperWidthMm}mm • ${s.t('Auto-Print', 'Auto-Print')} ${settings.autoPrintReceipt ? 'ON' : 'OFF'}',
+                  badgeLabel: language.shortLabel,
+                  badgeBg: AppTheme.infoBg,
+                  badgeFg: AppTheme.infoFg,
                   onTap: () {
                     Navigator.push(
                       context,
@@ -238,7 +256,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
 
           const SizedBox(height: 18),
-          const _GroupLabel('SECURITY & PRIVACY'),
+          _GroupLabel(s.t('SECURITY & PRIVACY', 'ආරක්ෂාව සහ දත්ත')),
           const SizedBox(height: 8),
 
           Card(
@@ -253,8 +271,11 @@ class SettingsScreen extends ConsumerWidget {
                   iconColor: pinState.isEnabled
                       ? AppTheme.primaryGreen
                       : AppTheme.textSecondary,
-                  title: 'Security & Privacy',
-                  subtitle: 'POS App PIN Lock, Auto-Lock Timer සහ දත්ත ආරක්ෂාව',
+                  title: s.securityPrivacyTitle,
+                  subtitle: s.t(
+                    'POS App PIN lock, auto-lock timer & data privacy',
+                    'POS App PIN Lock, Auto-Lock Timer සහ දත්ත ආරක්ෂාව',
+                  ),
                   badgeLabel: pinState.isEnabled ? 'PIN ON' : 'PIN OFF',
                   badgeBg: pinState.isEnabled
                       ? AppTheme.primaryLight
@@ -276,8 +297,11 @@ class SettingsScreen extends ConsumerWidget {
                   icon: Icons.cloud_sync_rounded,
                   iconBg: backupBadgeBg,
                   iconColor: backupBadgeFg,
-                  title: 'Cloud Backup & Data',
-                  subtitle: 'Cloud Backup, Phone Restore සහ Sync තත්වය',
+                  title: s.cloudBackupTitle,
+                  subtitle: s.t(
+                    'Cloud backup, phone restore & sync status',
+                    'Cloud Backup, Phone Restore සහ Sync තත්වය',
+                  ),
                   badgeLabel: backupBadgeLabel,
                   badgeBg: backupBadgeBg,
                   badgeFg: backupBadgeFg,
@@ -296,7 +320,7 @@ class SettingsScreen extends ConsumerWidget {
 
           if (authUser != null) ...[
             const SizedBox(height: 18),
-            const _GroupLabel('ACCOUNT'),
+            _GroupLabel(s.t('ACCOUNT', 'ගිණුම')),
             const SizedBox(height: 8),
             Card(
               clipBehavior: Clip.antiAlias,
@@ -316,9 +340,9 @@ class SettingsScreen extends ConsumerWidget {
                     size: 20,
                   ),
                 ),
-                title: const Text(
-                  'Sign Out',
-                  style: TextStyle(
+                title: Text(
+                  s.signOut,
+                  style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.dangerFg,
@@ -326,8 +350,14 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 subtitle: Text(
                   authUser.email.isNotEmpty
-                      ? 'Signed in as ${authUser.email}'
-                      : 'Sign out of this shop account',
+                      ? s.t(
+                          'Signed in as ${authUser.email}',
+                          '${authUser.email} ලෙස sign in වී ඇත',
+                        )
+                      : s.t(
+                          'Sign out of this shop account',
+                          'මේ කඩේ ගිණුමෙන් ඉවත් වන්න',
+                        ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

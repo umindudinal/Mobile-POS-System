@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/services/sync_service.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 
 final categoriesListProvider = StreamProvider<List<Category>>((ref) {
@@ -75,6 +76,7 @@ class CategoryActions {
     BuildContext context,
     WidgetRef ref,
   ) async {
+    final s = ref.read(appStringsProvider);
     final ctrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
@@ -82,14 +84,17 @@ class CategoryActions {
       context: context,
       builder: (dialogCtx) {
         return AlertDialog(
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.category_outlined, color: AppTheme.primaryGreen),
-              SizedBox(width: 8),
+              const Icon(Icons.category_outlined, color: AppTheme.primaryGreen),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'New Category (නව වර්ගයක්)',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  s.t('New Category', 'නව වර්ගයක් (Category)'),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -105,13 +110,16 @@ class CategoryActions {
                     controller: ctrl,
                     autofocus: true,
                     textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Category Name',
-                      hintText: 'e.g., කුළුබඩු (Spices), සහල්, බීම',
-                      prefixIcon: Icon(Icons.label_outline_rounded),
+                    decoration: InputDecoration(
+                      labelText: s.t('Category Name', 'Category නම'),
+                      hintText: s.t(
+                        'e.g., Spices, Rice & Grains, Drinks',
+                        'උදා: කුළුබඩු (Spices), සහල්, බීම',
+                      ),
+                      prefixIcon: const Icon(Icons.label_outline_rounded),
                     ),
                     validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Category නම ඇතුළත් කරන්න'
+                        ? s.t('Enter a category name', 'Category නම ඇතුළත් කරන්න')
                         : null,
                     onFieldSubmitted: (_) {
                       if (formKey.currentState!.validate()) {
@@ -120,9 +128,9 @@ class CategoryActions {
                     },
                   ),
                   const SizedBox(height: 10),
-                  const Text(
-                    'Quick suggestions:',
-                    style: TextStyle(
+                  Text(
+                    s.t('Quick suggestions:', 'ඉක්මන් යෝජනා:'),
+                    style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textSecondary,
@@ -132,20 +140,29 @@ class CategoryActions {
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
-                    children: const [
-                      'කුළුබඩු (Spices)',
-                      'සහල් & ධාන්‍ය',
-                      'බීම & කිරි',
-                      'බේකරි & බිස්කට්',
-                      'ගෘහ භාණ්ඩ',
-                    ].map((s) {
+                    children: (s.isSi
+                            ? const [
+                                'කුළුබඩු (Spices)',
+                                'සහල් & ධාන්‍ය',
+                                'බීම & කිරි',
+                                'බේකරි & බිස්කට්',
+                                'ගෘහ භාණ්ඩ',
+                              ]
+                            : const [
+                                'Spices',
+                                'Rice & Grains',
+                                'Drinks & Dairy',
+                                'Bakery & Snacks',
+                                'Household',
+                              ])
+                        .map((item) {
                       return ActionChip(
-                        label: Text(s, style: const TextStyle(fontSize: 11.5)),
+                        label: Text(item, style: const TextStyle(fontSize: 11.5)),
                         visualDensity: VisualDensity.compact,
                         onPressed: () {
-                          ctrl.text = s;
+                          ctrl.text = item;
                           ctrl.selection = TextSelection.fromPosition(
-                            TextPosition(offset: s.length),
+                            TextPosition(offset: item.length),
                           );
                         },
                       );
@@ -158,7 +175,7 @@ class CategoryActions {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Cancel'),
+              child: Text(s.cancel),
             ),
             FilledButton(
               onPressed: () {
@@ -166,7 +183,7 @@ class CategoryActions {
                   Navigator.pop(dialogCtx, ctrl.text.trim());
                 }
               },
-              child: const Text('Add'),
+              child: Text(s.add),
             ),
           ],
         );

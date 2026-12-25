@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -90,23 +91,24 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final customersAsync = ref.watch(customersListProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Credit Ledger (ණය පොත)'),
+        title: Text(s.t('Credit Book', 'ණය පොත')),
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'customers_fab',
         onPressed: _showAddCustomerDialog,
         icon: const Icon(Icons.person_add_rounded),
-        label: const Text('Add Customer'),
+        label: Text(s.t('Add Customer', 'Customer එකතු කරන්න')),
       ),
       body: customersAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
           icon: Icons.error_outline_rounded,
-          title: 'දත්ත load කරන්න බැරි වුණා',
+          title: s.t('Could not load data', 'දත්ත load කරන්න බැරි වුණා'),
           subtitle: '$e',
         ),
         data: (customers) {
@@ -177,9 +179,9 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'මුළු හිඟ ණය (Total Credit Due)',
-                                  style: TextStyle(
+                                Text(
+                                  s.t('Total Credit Due', 'මුළු හිඟ ණය'),
+                                  style: const TextStyle(
                                     color: Colors.white70,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w500,
@@ -227,7 +229,10 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                     TextField(
                       controller: _searchCtrl,
                       decoration: InputDecoration(
-                        hintText: 'Customer නම හෝ දුරකථන අංකය...',
+                        hintText: s.t(
+                          'Search by customer name or phone...',
+                          'Customer නම හෝ දුරකථන අංකය...',
+                        ),
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: _searchQuery.isNotEmpty
                             ? IconButton(
@@ -250,14 +255,14 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                         scrollDirection: Axis.horizontal,
                         children: [
                           _CreditFilterChip(
-                            label: 'All (${customers.length})',
+                            label: '${s.all} (${customers.length})',
                             selected: _filter == _CustomerFilter.all,
                             onTap: () =>
                                 setState(() => _filter = _CustomerFilter.all),
                           ),
                           const SizedBox(width: 8),
                           _CreditFilterChip(
-                            label: 'ණය ඇති ($dueCount)',
+                            label: '${s.t('Due', 'ණය ඇති')} ($dueCount)',
                             selected: _filter == _CustomerFilter.withDue,
                             onTap: () => setState(
                               () => _filter = _CustomerFilter.withDue,
@@ -265,7 +270,8 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           ),
                           const SizedBox(width: 8),
                           _CreditFilterChip(
-                            label: 'Settled (${customers.length - dueCount})',
+                            label:
+                                '${s.t('Settled', 'ගෙවා අවසන්')} (${customers.length - dueCount})',
                             selected: _filter == _CustomerFilter.settled,
                             onTap: () => setState(
                               () => _filter = _CustomerFilter.settled,
@@ -282,19 +288,25 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                 child: customers.isEmpty
                     ? EmptyState(
                         icon: Icons.people_outline_rounded,
-                        title: 'තවම Customers ලා නෑ',
-                        subtitle:
-                            'ණයට බඩු ගන්නා Customers ලා මෙහි එකතු කරලා ඔවුන්ගේ ණය ශේෂය track කරන්න.',
-                        actionLabel: 'Add First Customer',
+                        title: s.t('No customers yet', 'තවම Customers ලා නෑ'),
+                        subtitle: s.t(
+                          'Add credit customers here to track their balances and payments.',
+                          'ණයට බඩු ගන්නා Customers ලා මෙහි එකතු කරලා ඔවුන්ගේ ණය ශේෂය track කරන්න.',
+                        ),
+                        actionLabel:
+                            s.t('Add First Customer', 'පළමු Customer එකතු කරන්න'),
                         actionIcon: Icons.person_add_rounded,
                         onAction: _showAddCustomerDialog,
                       )
                     : filtered.isEmpty
                         ? EmptyState(
                             icon: Icons.search_off_rounded,
-                            title: 'Customer කෙනෙක් හමුවුණේ නෑ',
-                            subtitle: 'වෙනත් නමක් හෝ filter එකක් බලන්න.',
-                            actionLabel: 'Show All',
+                            title: s.t('No matching customers', 'Customer කෙනෙක් හමුවුණේ නෑ'),
+                            subtitle: s.t(
+                              'Try another name or filter.',
+                              'වෙනත් නමක් හෝ filter එකක් බලන්න.',
+                            ),
+                            actionLabel: s.t('Show All', 'සියල්ල පෙන්වන්න'),
                             actionIcon: Icons.refresh_rounded,
                             onAction: () {
                               _searchCtrl.clear();

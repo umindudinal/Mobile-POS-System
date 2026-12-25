@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/empty_state.dart';
@@ -21,17 +22,18 @@ class DailyReportScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     final reportAsync = ref.watch(dailyReportProvider);
     final todayLabel = DateFormat('EEEE, d MMM yyyy').format(DateTime.now());
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Daily Report (දෛනික වාර්තාව)'),
+        title: Text(s.t('Daily Report', 'දෛනික වාර්තාව')),
         actions: [
           const OwnerLockActionButton(),
           IconButton(
             icon: const Icon(Icons.receipt_long_rounded),
-            tooltip: 'Bill History',
+            tooltip: s.t('Bill History', 'පරණ බිල්'),
             onPressed: () {
               Navigator.push(
                 context,
@@ -41,7 +43,7 @@ class DailyReportScreen extends ConsumerWidget {
           ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
+            tooltip: s.t('Refresh', 'යාවත්කාලීන කරන්න'),
             onPressed: () => ref.invalidate(dailyReportProvider),
           ),
         ],
@@ -50,9 +52,9 @@ class DailyReportScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
           icon: Icons.error_outline_rounded,
-          title: 'වාර්තාව load කරන්න බැරි වුණා',
+          title: s.t('Could not load report', 'වාර්තාව load කරන්න බැරි වුණා'),
           subtitle: '$e',
-          actionLabel: 'Retry',
+          actionLabel: s.t('Retry', 'නැවත උත්සාහ කරන්න'),
           actionIcon: Icons.refresh_rounded,
           onAction: () => ref.invalidate(dailyReportProvider),
         ),
@@ -127,9 +129,9 @@ class DailyReportScreen extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'අද මුළු විකුණුම් (Today\'s Sales)',
-                        style: TextStyle(
+                      Text(
+                        s.t("Today's Sales", 'අද මුළු විකුණුම්'),
+                        style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
@@ -175,8 +177,8 @@ class DailyReportScreen extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: _KpiCard(
-                        title: 'Est. Profit',
-                        subtitle: 'ඇස්තමේන්තු ලාභය',
+                        title: s.t('Est. Profit', 'ඇස්තමේන්තු ලාභය'),
+                        subtitle: s.t('Today', 'අද දින'),
                         value: CurrencyFormatter.format(report.totalProfit),
                         icon: Icons.trending_up_rounded,
                         fgColor: AppTheme.infoFg,
@@ -186,8 +188,8 @@ class DailyReportScreen extends ConsumerWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: _KpiCard(
-                        title: 'Credit Due',
-                        subtitle: 'මුළු හිඟ ණය',
+                        title: s.t('Credit Due', 'මුළු හිඟ ණය'),
+                        subtitle: s.t('All Customers', 'සියලු Customers'),
                         value:
                             CurrencyFormatter.format(report.totalCreditBalance),
                         icon: Icons.menu_book_rounded,
@@ -230,22 +232,25 @@ class DailyReportScreen extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Bill History (පරණ බිල්)',
-                                  style: TextStyle(
+                                  s.t('Bill History', 'පරණ බිල් (Bill History)'),
+                                  style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
                                     color: AppTheme.textPrimary,
                                   ),
                                 ),
-                                SizedBox(height: 2),
+                                const SizedBox(height: 2),
                                 Text(
-                                  'පරණ බිල් search කරලා නැවත බලන්න සහ Reprint කරන්න',
-                                  style: TextStyle(
+                                  s.t(
+                                    'Search past bills, view items, and reprint receipts',
+                                    'පරණ බිල් search කරලා නැවත බලන්න සහ Reprint කරන්න',
+                                  ),
+                                  style: const TextStyle(
                                     fontSize: 12,
                                     color: AppTheme.textSecondary,
                                   ),
@@ -269,17 +274,17 @@ class DailyReportScreen extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Row(
+                    Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.warning_amber_rounded,
                           color: AppTheme.warningFg,
                           size: 20,
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Text(
-                          'Low Stock Alerts',
-                          style: TextStyle(
+                          s.t('Low Stock Alerts', 'අඩු තොග අනතුරු ඇඟවීම්'),
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
                             color: AppTheme.textPrimary,

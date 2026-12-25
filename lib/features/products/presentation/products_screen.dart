@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/database/sample_products_seeder.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -129,6 +130,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final productsAsync = ref.watch(productsListProvider);
     final categories =
         ref.watch(categoriesListProvider).asData?.value ?? const <Category>[];
@@ -142,7 +144,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Products (භාණ්ඩ)'),
+        title: Text(s.t('Products', 'භාණ්ඩ')),
         actions: [
           const OwnerLockActionButton(),
           Padding(
@@ -156,7 +158,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.auto_awesome_outlined, size: 18),
-              label: const Text('Sample Items'),
+              label: Text(s.t('Sample Items', 'නියැදි භාණ්ඩ')),
             ),
           ),
         ],
@@ -174,13 +176,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
           );
         },
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Product'),
+        label: Text(s.t('Add Product', 'භාණ්ඩයක් එකතු කරන්න')),
       ),
       body: productsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
           icon: Icons.error_outline_rounded,
-          title: 'භාණ්ඩ load කරන්න බැරි වුණා',
+          title: s.t('Could not load products', 'භාණ්ඩ load කරන්න බැරි වුණා'),
           subtitle: '$e',
         ),
         data: (products) {
@@ -222,7 +224,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       children: [
                         Expanded(
                           child: _SummaryChip(
-                            label: 'Total',
+                            label: s.t('Total', 'මුළු'),
                             count: products.length,
                             color: AppTheme.primaryGreen,
                             bgColor: AppTheme.primaryLight,
@@ -234,7 +236,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _SummaryChip(
-                            label: 'Low Stock',
+                            label: s.t('Low Stock', 'අඩු තොග'),
                             count: lowStockCount,
                             color: AppTheme.warningFg,
                             bgColor: AppTheme.warningBg,
@@ -246,7 +248,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _SummaryChip(
-                            label: 'Out of Stock',
+                            label: s.t('Out of Stock', 'තොග අවසන්'),
                             count: outOfStockCount,
                             color: AppTheme.dangerFg,
                             bgColor: AppTheme.dangerBg,
@@ -266,7 +268,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           child: TextField(
                             controller: _searchCtrl,
                             decoration: InputDecoration(
-                              hintText: 'නම හෝ Barcode වලින් සොයන්න...',
+                              hintText: s.t(
+                                'Search by name or barcode...',
+                                'නම හෝ Barcode වලින් සොයන්න...',
+                              ),
                               prefixIcon: const Icon(Icons.search_rounded),
                               suffixIcon: _searchQuery.isNotEmpty
                                   ? IconButton(
@@ -309,7 +314,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         scrollDirection: Axis.horizontal,
                         children: [
                           ChoiceChip(
-                            label: const Text('All Categories'),
+                            label: Text(s.t('All Categories', 'සියලු වර්ග')),
                             selected: activeCategoryId == null,
                             showCheckmark: false,
                             visualDensity: VisualDensity.compact,
@@ -381,10 +386,12 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 child: products.isEmpty
                     ? EmptyState(
                         icon: Icons.inventory_2_outlined,
-                        title: 'භාණ්ඩ කිසිවක් නෑ',
-                        subtitle:
-                            'ඔබේ කඩේ ඇති භාණ්ඩ එකතු කරලා stock සහ මිල කළමනාකරණය කරන්න.',
-                        actionLabel: 'Add Product',
+                        title: s.t('No products yet', 'භාණ්ඩ කිසිවක් නෑ'),
+                        subtitle: s.t(
+                          'Add products in your shop to manage prices and stock.',
+                          'ඔබේ කඩේ ඇති භාණ්ඩ එකතු කරලා stock සහ මිල කළමනාකරණය කරන්න.',
+                        ),
+                        actionLabel: s.t('Add Product', 'භාණ්ඩයක් එකතු කරන්න'),
                         actionIcon: Icons.add_rounded,
                         onAction: () {
                           Navigator.push(
@@ -398,9 +405,12 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     : filtered.isEmpty
                         ? EmptyState(
                             icon: Icons.filter_list_off_rounded,
-                            title: 'භාණ්ඩ හමුවුණේ නෑ',
-                            subtitle: 'වෙනත් filter එකක් හෝ search එකක් බලන්න.',
-                            actionLabel: 'Show All',
+                            title: s.t('No matching products', 'භාණ්ඩ හමුවුණේ නෑ'),
+                            subtitle: s.t(
+                              'Try another filter or search term.',
+                              'වෙනත් filter එකක් හෝ search එකක් බලන්න.',
+                            ),
+                            actionLabel: s.t('Show All', 'සියල්ල පෙන්වන්න'),
                             actionIcon: Icons.refresh_rounded,
                             onAction: () {
                               _searchCtrl.clear();

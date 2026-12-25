@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/shop_switch_provider.dart';
@@ -20,29 +21,35 @@ class ShopSwitchScreen extends ConsumerWidget {
     ShopSwitchState state,
   ) async {
     if (state.pendingUnsyncedCount > 0) {
+      final s = ref.read(appStringsProvider);
       final confirm = await showDialog<bool>(
         context: context,
         builder: (_) => AlertDialog(
-          title: const Text(
-            'අවසාන තහවුරු කිරීම',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          title: Text(
+            s.t('Final Confirmation', 'අවසාන තහවුරු කිරීම'),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
           content: Text(
-            'Cloud Backup නොකළ items ${state.pendingUnsyncedCount}ක් ස්ථිරවම clear වෙනවා. '
-            'ඇත්තටම කලින් කඩේ local data මකලා අලුත් කඩේට මාරු වෙන්නද?',
-            style: const TextStyle(fontSize: 13.5, color: AppTheme.textSecondary),
+            s.t(
+              '${state.pendingUnsyncedCount} unsynced items will be permanently cleared. '
+                  'Are you sure you want to clear the previous shop local data and switch?',
+              'Cloud Backup නොකළ items ${state.pendingUnsyncedCount}ක් ස්ථිරවම clear වෙනවා. '
+                  'ඇත්තටම කලින් කඩේ local data මකලා අලුත් කඩේට මාරු වෙන්නද?',
+            ),
+            style:
+                const TextStyle(fontSize: 13.5, color: AppTheme.textSecondary),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(s.cancel),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.dangerFg,
               ),
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Clear & Switch'),
+              child: Text(s.t('Clear & Switch', 'Clear කර මාරු වන්න')),
             ),
           ],
         ),
@@ -70,14 +77,18 @@ class ShopSwitchScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     final state = ref.watch(shopSwitchProvider);
 
     if (state.status == ShopSwitchStatus.checking ||
         state.status == ShopSwitchStatus.idle ||
         state.status == ShopSwitchStatus.switching) {
       final label = state.status == ShopSwitchStatus.switching
-          ? 'කලින් කඩේ data clear කරලා අලුත් කඩේ සූදානම් කරමින්...'
-          : 'Account පරීක්ෂා කරමින්...';
+          ? s.t(
+              'Clearing previous shop data and preparing your shop...',
+              'කලින් කඩේ data clear කරලා අලුත් කඩේ සූදානම් කරමින්...',
+            )
+          : s.t('Checking account...', 'Account පරීක්ෂා කරමින්...');
       return Scaffold(
         body: Center(
           child: Padding(
@@ -146,21 +157,25 @@ class ShopSwitchScreen extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'වෙනත් කඩේක Account එකක්!',
+                      Text(
+                        s.t('Different Shop Account!', 'වෙනත් කඩේක Account එකක්!'),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
                           color: AppTheme.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'මේ phone එකේ කලින් වෙනත් කඩේක data save වෙලා තියෙනවා. '
-                        'Products සහ බිල් මිශ්‍ර නොවෙන්න, අලුත් කඩේට මාරු වෙද්දි පරණ local data clear කළ යුතුයි.',
+                      Text(
+                        s.t(
+                          'This device holds local data from another shop account. '
+                              'To keep products and bills separate, previous local data must be cleared before switching.',
+                          'මේ phone එකේ කලින් වෙනත් කඩේක data save වෙලා තියෙනවා. '
+                              'Products සහ බිල් මිශ්‍ර නොවෙන්න, අලුත් කඩේට මාරු වෙද්දි පරණ local data clear කළ යුතුයි.',
+                        ),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 13.5,
                           color: AppTheme.textSecondary,
                           height: 1.45,
@@ -179,7 +194,10 @@ class ShopSwitchScreen extends ConsumerWidget {
                         child: Column(
                           children: [
                             _AccountRow(
-                              label: 'කලින් කඩේ (Local Data)',
+                              label: s.t(
+                                'Previous Shop (Local Data)',
+                                'කලින් කඩේ (Local Data)',
+                              ),
                               email: prevLabel,
                               icon: Icons.storefront_outlined,
                               color: AppTheme.textSecondary,
@@ -189,7 +207,10 @@ class ShopSwitchScreen extends ConsumerWidget {
                               child: Divider(height: 1),
                             ),
                             _AccountRow(
-                              label: 'අලුත් කඩේ (Signing In)',
+                              label: s.t(
+                                'New Shop (Signing In)',
+                                'අලුත් කඩේ (Signing In)',
+                              ),
                               email: nextLabel,
                               icon: Icons.login_rounded,
                               color: AppTheme.primaryGreen,
@@ -225,13 +246,21 @@ class ShopSwitchScreen extends ConsumerWidget {
                             Expanded(
                               child: Text(
                                 hasUnsynced
-                                    ? 'අවවාදයයි! කලින් කඩේ Cloud Backup නොකළ items '
-                                        '${state.pendingUnsyncedCount}ක් තියෙනවා '
-                                        '(මුළු records ${state.localRecordCount}). '
-                                        'දැන් මාරු වුණොත් backup නොකළ data ස්ථිරවම නැති වෙනවා!'
-                                    : 'කලින් කඩේ records ${state.localRecordCount}ක් '
-                                        'Cloud එකට sync කරලා තියෙනවා. අලුත් කඩේට මාරු වුණාම '
-                                        'එහි Cloud backup එක auto-restore වෙනවා.',
+                                    ? s.t(
+                                        'Warning! The previous shop has ${state.pendingUnsyncedCount} unsynced items '
+                                            '(${state.localRecordCount} total records). Switching now will permanently lose unsynced data!',
+                                        'අවවාදයයි! කලින් කඩේ Cloud Backup නොකළ items '
+                                            '${state.pendingUnsyncedCount}ක් තියෙනවා '
+                                            '(මුළු records ${state.localRecordCount}). '
+                                            'දැන් මාරු වුණොත් backup නොකළ data ස්ථිරවම නැති වෙනවා!',
+                                      )
+                                    : s.t(
+                                        'All ${state.localRecordCount} records from the previous shop are synced to Cloud. '
+                                            'Switching will auto-restore the new shop backup from Cloud.',
+                                        'කලින් කඩේ records ${state.localRecordCount}ක් '
+                                            'Cloud එකට sync කරලා තියෙනවා. අලුත් කඩේට මාරු වුණාම '
+                                            'එහි Cloud backup එක auto-restore වෙනවා.',
+                                      ),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -277,7 +306,12 @@ class ShopSwitchScreen extends ConsumerWidget {
                         ),
                         icon: const Icon(Icons.cleaning_services_rounded,
                             size: 19),
-                        label: const Text('Clear Old Data & Switch'),
+                        label: Text(
+                          s.t(
+                            'Clear Old Data & Switch',
+                            'පරණ Data මකා මාරු වන්න',
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 10),
                       OutlinedButton.icon(
@@ -286,7 +320,9 @@ class ShopSwitchScreen extends ConsumerWidget {
                           minimumSize: const Size(double.infinity, 46),
                         ),
                         icon: const Icon(Icons.logout_rounded, size: 18),
-                        label: const Text('Cancel & Sign Out'),
+                        label: Text(
+                          s.t('Cancel & Sign Out', 'අවලංගු කර ඉවත් වන්න'),
+                        ),
                       ),
                     ],
                   ),

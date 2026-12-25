@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/database/sample_products_seeder.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/services/printer_service.dart';
 import '../../../core/services/receipt_builder.dart';
@@ -279,6 +280,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           unit: product.unit,
           unitPrice: product.sellingPrice,
           maxQty: remaining,
+          isSinhala: ref.read(appLanguageProvider) == AppLanguage.si,
         ),
       );
       if (result == null || result <= 0) return;
@@ -354,6 +356,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final productsAsync = ref.watch(productsListProvider);
     final cart = ref.watch(cartProvider);
     final isOnline = ref.watch(isOnlineProvider);
@@ -498,7 +501,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       child: TextField(
                         controller: _searchCtrl,
                         decoration: InputDecoration(
-                          hintText: 'භාණ්ඩය හෝ Barcode සොයන්න...',
+                          hintText: s.t(
+                            'Search product or barcode...',
+                            'භාණ්ඩය හෝ Barcode සොයන්න...',
+                          ),
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: _searchQuery.isNotEmpty
                               ? IconButton(
@@ -553,28 +559,28 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                     scrollDirection: Axis.horizontal,
                     children: [
                       _FilterPill(
-                        label: 'All',
+                        label: s.t('All', 'සියල්ල'),
                         selected: _filter == _BillingFilter.all,
                         onTap: () =>
                             setState(() => _filter = _BillingFilter.all),
                       ),
                       const SizedBox(width: 8),
                       _FilterPill(
-                        label: 'In Stock',
+                        label: s.t('In Stock', 'තොග ඇති'),
                         selected: _filter == _BillingFilter.inStock,
                         onTap: () =>
                             setState(() => _filter = _BillingFilter.inStock),
                       ),
                       const SizedBox(width: 8),
                       _FilterPill(
-                        label: 'Low Stock',
+                        label: s.t('Low Stock', 'අඩු තොග'),
                         selected: _filter == _BillingFilter.lowStock,
                         onTap: () =>
                             setState(() => _filter = _BillingFilter.lowStock),
                       ),
                       const SizedBox(width: 8),
                       _FilterPill(
-                        label: 'Weight (kg/g/l)',
+                        label: s.t('Weight (kg/g/l)', 'බර (kg/g/l)'),
                         selected: _filter == _BillingFilter.weighted,
                         onTap: () =>
                             setState(() => _filter = _BillingFilter.weighted),
@@ -602,7 +608,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                           scrollDirection: Axis.horizontal,
                           children: [
                             _FilterPill(
-                              label: 'All Categories',
+                              label: s.t('All Categories', 'සියලු වර්ග'),
                               selected: activeCatId == null,
                               onTap: () =>
                                   setState(() => _selectedCategoryId = null),
@@ -676,10 +682,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 if (products.isEmpty) {
                   return EmptyState(
                     icon: Icons.inventory_2_outlined,
-                    title: 'තවම භාණ්ඩ එකතු කරලා නෑ',
-                    subtitle:
-                        'බිල් දාන්න පටන් ගන්න මුලින්ම ඔබේ කඩේ භාණ්ඩ එකතු කරන්න.',
-                    actionLabel: 'Add First Product',
+                    title: s.t('No products added yet', 'තවම භාණ්ඩ එකතු කරලා නෑ'),
+                    subtitle: s.t(
+                      'Add your shop products first to start billing.',
+                      'බිල් දාන්න පටන් ගන්න මුලින්ම ඔබේ කඩේ භාණ්ඩ එකතු කරන්න.',
+                    ),
+                    actionLabel: s.t('Add First Product', 'පළමු භාණ්ඩය එකතු කරන්න'),
                     actionIcon: Icons.add_rounded,
                     onAction: () {
                       Navigator.push(
@@ -690,8 +698,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       );
                     },
                     secondaryActionLabel: _isSeeding
-                        ? 'Loading Sample Items...'
-                        : 'Load Sample Products',
+                        ? s.t('Loading Sample Items...', 'නියැදි භාණ්ඩ එකතු වෙමින්...')
+                        : s.t('Load Sample Products', 'නියැදි භාණ්ඩ එකතු කරන්න'),
                     secondaryActionIcon: Icons.auto_awesome_outlined,
                     onSecondaryAction: _isSeeding ? null : _loadSampleProducts,
                   );
@@ -700,9 +708,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 if (filtered.isEmpty) {
                   return EmptyState(
                     icon: Icons.search_off_rounded,
-                    title: 'ගැලපෙන භාණ්ඩ හමුවුණේ නෑ',
-                    subtitle: 'වෙනත් නමක් හෝ filter එකක් තෝරලා බලන්න.',
-                    actionLabel: 'Clear Filter',
+                    title: s.t('No matching products', 'ගැලපෙන භාණ්ඩ හමුවුණේ නෑ'),
+                    subtitle: s.t(
+                      'Try another name or filter.',
+                      'වෙනත් නමක් හෝ filter එකක් තෝරලා බලන්න.',
+                    ),
+                    actionLabel: s.t('Clear Filter', 'Filter ඉවත් කරන්න'),
                     actionIcon: Icons.refresh_rounded,
                     onAction: () {
                       _searchCtrl.clear();
@@ -1103,6 +1114,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         unitPrice: item.unitPrice,
         initialQty: item.qty,
         maxQty: item.maxStock.isFinite ? item.maxStock : null,
+        isSinhala: ref.read(appLanguageProvider) == AppLanguage.si,
       ),
     );
     if (newQty != null && newQty > 0) {

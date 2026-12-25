@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -309,6 +310,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final isEdit = widget.existingProduct != null;
     final categoriesAsync = ref.watch(categoriesListProvider);
     final categories = categoriesAsync.asData?.value ?? const <Category>[];
@@ -321,7 +323,11 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEdit ? 'Edit Product' : 'Add Product (නව භාණ්ඩයක්)'),
+        title: Text(
+          isEdit
+              ? s.t('Edit Product', 'භාණ්ඩය සංස්කරණය')
+              : s.t('Add Product', 'නව භාණ්ඩයක්'),
+        ),
         actions: [
           if (_batchAddedCount > 0)
             Padding(
@@ -354,27 +360,33 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
           children: [
             // Section 1: Basic Info
             _FormSectionCard(
-              title: 'Basic Information',
+              title: s.t('Basic Information', 'මූලික තොරතුරු'),
               icon: Icons.inventory_2_outlined,
               children: [
                 TextFormField(
                   controller: _nameCtrl,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Product Name (භාණ්ඩයේ නම)',
-                    hintText: 'e.g., Wijaya මිරිස්කුඩු 100g, Samba Rice',
-                    prefixIcon: Icon(Icons.label_outline_rounded),
+                  decoration: InputDecoration(
+                    labelText: s.t('Product Name', 'භාණ්ඩයේ නම'),
+                    hintText: s.t(
+                      'e.g., Wijaya Chili Powder 100g, Samba Rice',
+                      'උදා: Wijaya මිරිස්කුඩු 100g, සම්බා හාල්',
+                    ),
+                    prefixIcon: const Icon(Icons.label_outline_rounded),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'භාණ්ඩයේ නම ඇතුළත් කරන්න'
+                      ? s.t('Enter product name', 'භාණ්ඩයේ නම ඇතුළත් කරන්න')
                       : null,
                   onChanged: (_) => setState(() {}),
                 ),
                 if (_selectedUnit == 'pcs') ...[
                   const SizedBox(height: 10),
-                  const Text(
-                    'Quick Pack Size (පැකට් ප්‍රමාණය නමට එකතු කරන්න)',
-                    style: TextStyle(
+                  Text(
+                    s.t(
+                      'Quick Pack Size (tap to add to name)',
+                      'පැකට් ප්‍රමාණය නමට ඉක්මනින් එකතු කරන්න',
+                    ),
+                    style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: AppTheme.textSecondary,
@@ -427,9 +439,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Selling Unit (ඒකකය)',
-                  style: TextStyle(
+                Text(
+                  s.t('Selling Unit', 'විකුණන ඒකකය'),
+                  style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textSecondary,
@@ -458,9 +470,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Category (වර්ගය)',
-                      style: TextStyle(
+                    Text(
+                      s.t('Category', 'වර්ගය (Category)'),
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textSecondary,
@@ -473,7 +485,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
                       icon: const Icon(Icons.add_rounded, size: 16),
-                      label: const Text('New Category'),
+                      label: Text(s.t('New Category', 'නව Category')),
                     ),
                   ],
                 ),
@@ -671,7 +683,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             const SizedBox(height: 22),
 
             PrimaryButton(
-              label: isEdit ? 'Update Product' : 'Save Product',
+              label: isEdit
+                  ? s.t('Update Product', 'භාණ්ඩය Update කරන්න')
+                  : s.t('Save Product', 'භාණ්ඩය Save කරන්න'),
               icon: isEdit ? Icons.save_rounded : Icons.check_circle_outline,
               isLoading: _isSaving,
               onPressed: () => _saveProduct(addNextSize: false),
@@ -686,9 +700,12 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                       ? null
                       : () => _saveProduct(addNextSize: true),
                   icon: const Icon(Icons.playlist_add_rounded, size: 20),
-                  label: const Text(
-                    'Save & Add Next Pack Size (ඊළඟ size එක)',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                  label: Text(
+                    s.t(
+                      'Save & Add Next Pack Size',
+                      'Save කර ඊළඟ පැකට් Size එක Add කරන්න',
+                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),

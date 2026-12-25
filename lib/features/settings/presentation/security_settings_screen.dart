@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../../shared/widgets/pin_pad_dialog.dart';
@@ -16,26 +17,31 @@ class SecuritySettingsScreen extends ConsumerStatefulWidget {
 
 class _SecuritySettingsScreenState
     extends ConsumerState<SecuritySettingsScreen> {
-  String _formatLockDelay(int seconds) {
-    if (seconds <= 0) return 'එසැණින්';
-    if (seconds < 60) return 'තත්පර $seconds කින්';
+  String _formatLockDelay(int seconds, bool isSi) {
+    if (seconds <= 0) return isSi ? 'එසැණින්' : 'immediately';
+    if (seconds < 60) {
+      return isSi ? 'තත්පර $seconds කින්' : 'after $seconds sec';
+    }
     final mins = seconds ~/ 60;
-    return 'විනාඩි $mins කින්';
+    return isSi ? 'විනාඩි $mins කින්' : 'after $mins min';
   }
 
   Future<void> _toggleOwnerPin(bool enable) async {
+    final s = ref.read(appStringsProvider);
     if (enable) {
       final newPin = await PinPadDialog.showCreate(
         context,
-        title: 'Set 4-Digit Owner PIN',
+        title: s.t('Set 4-Digit Owner PIN', '4-Digit Owner PIN එකක් දාන්න'),
       );
       if (newPin != null) {
         await ref.read(ownerPinProvider.notifier).setPin(newPin);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               backgroundColor: AppTheme.primaryGreen,
-              content: Text('Owner PIN Lock සක්‍රීය කළා!'),
+              content: Text(
+                s.t('Owner PIN Lock enabled!', 'Owner PIN Lock සක්‍රීය කළා!'),
+              ),
             ),
           );
         }
@@ -44,15 +50,22 @@ class _SecuritySettingsScreenState
       final verified = await PinPadDialog.showVerify(
         context,
         ref,
-        title: 'Disable Owner PIN',
-        subtitle: 'PIN Lock ඉවත් කිරීමට දැනට ඇති PIN එක ඇතුළත් කරන්න',
+        title: s.t('Disable Owner PIN', 'Owner PIN ඉවත් කරන්න'),
+        subtitle: s.t(
+          'Enter your current PIN to disable PIN Lock',
+          'PIN Lock ඉවත් කිරීමට දැනට ඇති PIN එක ඇතුළත් කරන්න',
+        ),
         unlockSession: false,
       );
       if (verified) {
         await ref.read(ownerPinProvider.notifier).disablePin();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Owner PIN Lock OFF කළා.')),
+            SnackBar(
+              content: Text(
+                s.t('Owner PIN Lock turned off.', 'Owner PIN Lock OFF කළා.'),
+              ),
+            ),
           );
         }
       }
@@ -60,26 +73,32 @@ class _SecuritySettingsScreenState
   }
 
   Future<void> _changeOwnerPin() async {
+    final s = ref.read(appStringsProvider);
     final verified = await PinPadDialog.showVerify(
       context,
       ref,
-      title: 'Current Owner PIN',
-      subtitle: 'දැනට ඇති Owner PIN එක ඇතුළත් කරන්න',
+      title: s.t('Current Owner PIN', 'දැනට ඇති Owner PIN එක'),
+      subtitle: s.t(
+        'Enter your current Owner PIN',
+        'දැනට ඇති Owner PIN එක ඇතුළත් කරන්න',
+      ),
       unlockSession: false,
     );
     if (!verified || !mounted) return;
 
     final newPin = await PinPadDialog.showCreate(
       context,
-      title: 'New 4-Digit Owner PIN',
+      title: s.t('New 4-Digit Owner PIN', 'නව 4-Digit Owner PIN එක'),
     );
     if (newPin != null) {
       await ref.read(ownerPinProvider.notifier).setPin(newPin);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             backgroundColor: AppTheme.primaryGreen,
-            content: Text('Owner PIN සාර්ථකව වෙනස් කළා!'),
+            content: Text(
+              s.t('Owner PIN updated!', 'Owner PIN සාර්ථකව වෙනස් කළා!'),
+            ),
           ),
         );
       }
@@ -88,11 +107,12 @@ class _SecuritySettingsScreenState
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final pinState = ref.watch(ownerPinProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Security & Privacy'),
+        title: Text(s.securityPrivacyTitle),
         actions: const [
           OwnerLockActionButton(),
         ],
@@ -101,17 +121,19 @@ class _SecuritySettingsScreenState
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           SettingsSectionCard(
-            title: 'POS App PIN Lock (Auto-Lock)',
-            subtitle:
-                'App එකෙන් එළියට ගියොත් හෝ phone screen එක off වුණොත් ස්වයංක්‍රීයව POS එක PIN එකකින් lock වෙනවා',
+            title: s.t('POS App PIN Lock (Auto-Lock)', 'POS App PIN Lock (Auto-Lock)'),
+            subtitle: s.t(
+              'Automatically locks the POS with your PIN when leaving the app or turning off the screen',
+              'App එකෙන් එළියට ගියොත් හෝ phone screen එක off වුණොත් ස්වයංක්‍රීයව POS එක PIN එකකින් lock වෙනවා',
+            ),
             icon: Icons.lock_clock_rounded,
             children: [
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
                   pinState.isEnabled
-                      ? 'App PIN Lock Active'
-                      : 'Enable 4-Digit POS PIN Lock',
+                      ? s.t('App PIN Lock Active', 'App PIN Lock සක්‍රීයයි')
+                      : s.t('Enable 4-Digit POS PIN Lock', '4-Digit POS PIN Lock සක්‍රීය කරන්න'),
                   style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
@@ -121,9 +143,18 @@ class _SecuritySettingsScreenState
                 subtitle: Text(
                   pinState.isEnabled
                       ? (pinState.autoLockSeconds <= 0
-                          ? 'App එකෙන් එළියට ගිය ගමන් (Immediately) auto-lock වෙනවා'
-                          : 'Screen off / app background වෙලා ${_formatLockDelay(pinState.autoLockSeconds)} auto-lock වෙනවා')
-                      : 'App එකට 4-digit PIN lock එකක් සහ auto-lock දාන්න',
+                          ? s.t(
+                              'Auto-locks immediately when leaving the app',
+                              'App එකෙන් එළියට ගිය ගමන් (Immediately) auto-lock වෙනවා',
+                            )
+                          : s.t(
+                              'Auto-locks ${_formatLockDelay(pinState.autoLockSeconds, false)} in background',
+                              'Screen off / app background වෙලා ${_formatLockDelay(pinState.autoLockSeconds, true)} auto-lock වෙනවා',
+                            ))
+                      : s.t(
+                          'Protect your POS with a 4-digit PIN & auto-lock',
+                          'App එකට 4-digit PIN lock එකක් සහ auto-lock දාන්න',
+                        ),
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSecondary,
@@ -135,9 +166,12 @@ class _SecuritySettingsScreenState
               ),
               if (pinState.isEnabled) ...[
                 const SizedBox(height: 8),
-                const Text(
-                  'Auto-Lock Timer (Screen off / Background)',
-                  style: TextStyle(
+                Text(
+                  s.t(
+                    'Auto-Lock Timer (Screen off / Background)',
+                    'Auto-Lock කාලය (Screen off / Background)',
+                  ),
+                  style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textSecondary,
@@ -148,11 +182,11 @@ class _SecuritySettingsScreenState
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    for (final opt in const [
-                      (0, 'Immediately'),
-                      (30, '30 sec'),
-                      (60, '1 min'),
-                      (300, '5 min'),
+                    for (final opt in [
+                      (0, s.t('Immediately', 'එසැණින්')),
+                      (30, s.t('30 sec', 'තත්. 30')),
+                      (60, s.t('1 min', 'විනාඩි 1')),
+                      (300, s.t('5 min', 'විනාඩි 5')),
                     ])
                       ChoiceChip(
                         label: Text(opt.$2),
@@ -182,7 +216,7 @@ class _SecuritySettingsScreenState
                       child: OutlinedButton.icon(
                         onPressed: _changeOwnerPin,
                         icon: const Icon(Icons.pin_outlined, size: 18),
-                        label: const Text('Change PIN'),
+                        label: Text(s.t('Change PIN', 'PIN වෙනස් කරන්න')),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -196,7 +230,7 @@ class _SecuritySettingsScreenState
                           foregroundColor: AppTheme.warningFg,
                         ),
                         icon: const Icon(Icons.lock_rounded, size: 18),
-                        label: const Text('Lock Now'),
+                        label: Text(s.t('Lock Now', 'දැන් Lock කරන්න')),
                       ),
                     ),
                   ],
@@ -205,30 +239,45 @@ class _SecuritySettingsScreenState
             ],
           ),
           const SizedBox(height: 14),
-          const SettingsSectionCard(
-            title: 'Data Privacy & Multi-Shop Isolation',
-            subtitle: 'ඔබේ කඩේ දත්ත ආරක්ෂා වන ආකාරය',
+          SettingsSectionCard(
+            title: s.t('Data Privacy & Multi-Shop Isolation', 'දත්ත ආරක්ෂාව'),
+            subtitle: s.t(
+              'How your shop data is kept private and secure',
+              'ඔබේ කඩේ දත්ත ආරක්ෂා වන ආකාරය',
+            ),
             icon: Icons.verified_user_outlined,
             children: [
               _PrivacyInfoRow(
                 icon: Icons.shield_outlined,
-                title: 'Per-Shop Cloud Isolation (RLS)',
-                description:
-                    'ඔබේ Cloud Backup දත්ත ඔබේ account එකට පමණක් සීමා වන අතර වෙනත් කඩවල් වලට බලන්න බැහැ.',
+                title: s.t(
+                  'Per-Shop Cloud Isolation (RLS)',
+                  'වෙන වෙනම Cloud ආරක්ෂාව (RLS)',
+                ),
+                description: s.t(
+                  'Your cloud backups are isolated strictly to your account and cannot be viewed by other shops.',
+                  'ඔබේ Cloud Backup දත්ත ඔබේ account එකට පමණක් සීමා වන අතර වෙනත් කඩවල් වලට බලන්න බැහැ.',
+                ),
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               _PrivacyInfoRow(
                 icon: Icons.swap_horiz_rounded,
-                title: 'Safe Multi-Shop Account Guard',
-                description:
-                    'වෙනත් කඩේක account එකකින් log වෙනකොට පරණ කඩේ unsynced data තියෙනවා නම් warning පෙන්නලා data මිශ්‍ර වීම වළක්වනවා.',
+                title: s.t(
+                  'Safe Multi-Shop Account Guard',
+                  'Multi-Shop ගිණුම් ආරක්ෂාව',
+                ),
+                description: s.t(
+                  'Warns before switching to a different shop account on this device so data never mixes.',
+                  'වෙනත් කඩේක account එකකින් log වෙනකොට පරණ කඩේ unsynced data තියෙනවා නම් warning පෙන්නලා data මිශ්‍ර වීම වළක්වනවා.',
+                ),
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               _PrivacyInfoRow(
                 icon: Icons.password_rounded,
-                title: 'PIN Recovery Protection',
-                description:
-                    'PIN එක අමතක වුණොත් ඔබේ Shop Account password එක මඟින් ආරක්ෂිතව unlock කරගන්න පුළුවන්.',
+                title: s.t('PIN Recovery Protection', 'PIN Reset ආරක්ෂාව'),
+                description: s.t(
+                  'If you forget your PIN, you can safely unlock and reset it using your Shop Account password.',
+                  'PIN එක අමතක වුණොත් ඔබේ Shop Account password එක මඟින් ආරක්ෂිතව unlock කරගන්න පුළුවන්.',
+                ),
               ),
             ],
           ),

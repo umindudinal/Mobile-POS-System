@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/empty_state.dart';
@@ -79,6 +80,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final salesAsync = ref.watch(salesHistoryProvider);
     final customersMap = <String, String>{
       for (final c in ref.watch(customersListProvider).asData?.value ?? const [])
@@ -92,13 +94,13 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Bill History (පරණ බිල්)'),
+        title: Text(s.t('Bill History', 'පරණ බිල් (Bill History)')),
       ),
       body: salesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
           icon: Icons.error_outline_rounded,
-          title: 'පරණ බිල් load කරන්න බැරි වුණා',
+          title: s.t('Could not load bills', 'පරණ බිල් load කරන්න බැරි වුණා'),
           subtitle: '$e',
         ),
         data: (allSales) {
@@ -149,7 +151,10 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                     TextField(
                       controller: _searchCtrl,
                       decoration: InputDecoration(
-                        hintText: 'Bill අංකය හෝ Customer නම සොයන්න...',
+                        hintText: s.t(
+                          'Search by bill number or customer name...',
+                          'Bill අංකය හෝ Customer නම සොයන්න...',
+                        ),
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: _searchQuery.isNotEmpty
                             ? IconButton(
@@ -173,7 +178,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                         scrollDirection: Axis.horizontal,
                         children: [
                           _HistoryChip(
-                            label: 'Today (අද)',
+                            label: s.t('Today', 'අද'),
                             selected: _dateFilter == _DateRangeFilter.today,
                             onTap: () => setState(
                               () => _dateFilter = _DateRangeFilter.today,
@@ -181,7 +186,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                           ),
                           const SizedBox(width: 8),
                           _HistoryChip(
-                            label: '7 Days',
+                            label: s.t('7 Days', 'දින 7'),
                             selected: _dateFilter == _DateRangeFilter.week,
                             onTap: () => setState(
                               () => _dateFilter = _DateRangeFilter.week,
@@ -189,7 +194,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                           ),
                           const SizedBox(width: 8),
                           _HistoryChip(
-                            label: 'All Dates',
+                            label: s.t('All Dates', 'සියලු දින'),
                             selected: _dateFilter == _DateRangeFilter.all,
                             onTap: () => setState(
                               () => _dateFilter = _DateRangeFilter.all,
@@ -197,7 +202,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                           ),
                           const VerticalDivider(width: 18, indent: 6, endIndent: 6),
                           _HistoryChip(
-                            label: 'All Pay',
+                            label: s.t('All Pay', 'සියල්ල'),
                             selected: _paymentFilter == _PaymentFilter.all,
                             onTap: () => setState(
                               () => _paymentFilter = _PaymentFilter.all,
@@ -205,7 +210,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                           ),
                           const SizedBox(width: 8),
                           _HistoryChip(
-                            label: 'Cash',
+                            label: s.t('Cash', 'මුදල්'),
                             selected: _paymentFilter == _PaymentFilter.cash,
                             onTap: () => setState(
                               () => _paymentFilter = _PaymentFilter.cash,
@@ -213,7 +218,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                           ),
                           const SizedBox(width: 8),
                           _HistoryChip(
-                            label: 'Credit (ණයට)',
+                            label: s.t('Credit', 'ණයට'),
                             selected: _paymentFilter == _PaymentFilter.credit,
                             onTap: () => setState(
                               () => _paymentFilter = _PaymentFilter.credit,
@@ -261,18 +266,23 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
               const Divider(height: 1),
               Expanded(
                 child: allSales.isEmpty
-                    ? const EmptyState(
+                    ? EmptyState(
                         icon: Icons.receipt_long_outlined,
-                        title: 'තවම බිල් කිසිවක් නෑ',
-                        subtitle:
-                            'Billing screen එකෙන් බිල් දැම්මට පස්සේ හැම පරණ බිල් එකක්ම මෙතනින් බලලා Reprint කරන්න පුළුවන්.',
+                        title: s.t('No bills yet', 'තවම බිල් කිසිවක් නෑ'),
+                        subtitle: s.t(
+                          'Bills created from the Billing screen will appear here for viewing and reprinting.',
+                          'Billing screen එකෙන් බිල් දැම්මට පස්සේ හැම පරණ බිල් එකක්ම මෙතනින් බලලා Reprint කරන්න පුළුවන්.',
+                        ),
                       )
                     : filtered.isEmpty
                         ? EmptyState(
                             icon: Icons.search_off_rounded,
-                            title: 'ගැලපෙන බිල් හමුවුණේ නෑ',
-                            subtitle: 'වෙනත් date/payment filter එකක් තෝරන්න.',
-                            actionLabel: 'Show All Bills',
+                            title: s.t('No matching bills', 'ගැලපෙන බිල් හමුවුණේ නෑ'),
+                            subtitle: s.t(
+                              'Try another date or payment filter.',
+                              'වෙනත් date/payment filter එකක් තෝරන්න.',
+                            ),
+                            actionLabel: s.t('Show All Bills', 'සියලු බිල් පෙන්වන්න'),
                             actionIcon: Icons.refresh_rounded,
                             onAction: () {
                               _searchCtrl.clear();

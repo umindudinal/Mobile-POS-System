@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_system/app.dart';
+import 'package:pos_system/core/l10n/app_language_provider.dart';
 import 'package:pos_system/core/network/connectivity_provider.dart';
 import 'package:pos_system/core/services/sync_service.dart';
 import 'package:pos_system/core/utils/scale_barcode_parser.dart';
@@ -116,14 +117,14 @@ void main() {
     expect(find.text('Sync (3)'), findsOneWidget);
     expect(find.text('Billing'), findsOneWidget);
     expect(find.text('Products'), findsOneWidget);
-    expect(find.text('ණය පොත'), findsOneWidget);
+    expect(find.text('Credit Book'), findsOneWidget);
     expect(find.text('Reports'), findsOneWidget);
 
     // Open Settings Hub via top AppBar gear icon
     await tester.tap(find.byTooltip('Shop Settings'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Settings (සැකසුම්)'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
     expect(find.text('owner@grocery.lk'), findsOneWidget);
     expect(find.text('Shop Profile'), findsOneWidget);
     expect(find.text('General & Printer'), findsOneWidget);
@@ -135,7 +136,7 @@ void main() {
     // 1. Navigate to Shop Profile -> Live Receipt Preview
     await tester.tap(find.text('Shop Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Shop Profile (කඩේ විස්තර)'), findsOneWidget);
+    expect(find.text('Shop Information & Logo'), findsOneWidget);
     await tester.drag(find.byType(ListView).last, const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.text('Live Receipt Preview'), findsOneWidget);
@@ -157,11 +158,20 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // 4. Navigate to General & Printer
+    // 4. Navigate to General & Printer and test live EN -> සිංහල switch!
     await tester.tap(find.text('General & Printer'));
     await tester.pumpAndSettle();
+    expect(find.text('App Language'), findsOneWidget);
     expect(find.text('Thermal Paper Size'), findsOneWidget);
     expect(find.text('Auto-Print on Checkout'), findsOneWidget);
+
+    await tester.tap(find.text('සිංහල'));
+    await tester.pumpAndSettle();
+    expect(find.text('App භාෂාව'), findsOneWidget);
+
+    // Switch back to English before checking Sign Out
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -282,7 +292,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Switch to Amount (Rs.) mode
-    await tester.tap(find.text('මුදල (Rs.)'));
+    await tester.tap(find.text('Amount (Rs.)'));
     await tester.pumpAndSettle();
 
     // Tap Rs. 100 quick chip -> 100 / 200 = 0.5 kg
@@ -313,9 +323,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Bill History (පරණ බිල්)'), findsOneWidget);
+    expect(find.text('Bill History'), findsOneWidget);
     expect(find.text('0 Bills'), findsOneWidget);
-    expect(find.text('තවම බිල් කිසිවක් නෑ'), findsOneWidget);
+    expect(find.text('No bills yet'), findsOneWidget);
   });
 
   test('OwnerPinNotifier sets, locks, auto-locks on timeout, and disables PIN',
@@ -401,7 +411,7 @@ void main() {
     // Full-screen lock overlay is displayed
     expect(find.byType(AppLockScreen), findsOneWidget);
     expect(
-      find.text('POS එක unlock කිරීමට 4-digit PIN එක ඇතුළත් කරන්න'),
+      find.text('Enter your 4-digit PIN to unlock POS'),
       findsOneWidget,
     );
 
@@ -535,17 +545,17 @@ void main() {
     // Old shop's PIN lock must NOT block the ShopSwitchScreen warning!
     expect(find.byType(AppLockScreen), findsNothing);
     expect(find.byType(ShopSwitchScreen), findsOneWidget);
-    expect(find.text('වෙනත් කඩේක Account එකක්!'), findsOneWidget);
+    expect(find.text('Different Shop Account!'), findsOneWidget);
     expect(find.text('shopa@grocery.lk'), findsOneWidget);
     expect(find.text('shopb@grocery.lk'), findsOneWidget);
-    expect(find.textContaining('3ක් තියෙනවා'), findsOneWidget);
+    expect(find.textContaining('3 unsynced items'), findsOneWidget);
 
     // Tap Clear Old Data & Switch -> triggers final confirmation dialog
     await tester.ensureVisible(find.text('Clear Old Data & Switch'));
     await tester.tap(find.text('Clear Old Data & Switch'));
     await tester.pumpAndSettle();
 
-    expect(find.text('අවසාන තහවුරු කිරීම'), findsOneWidget);
+    expect(find.text('Final Confirmation'), findsOneWidget);
     await tester.tap(find.text('Clear & Switch'));
     await tester.pumpAndSettle();
 
@@ -637,7 +647,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('මුදල (Rs.)'));
+    await tester.tap(find.text('Amount (Rs.)'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Max (110.99)'));
@@ -697,16 +707,33 @@ void main() {
     expect(find.text('100g'), findsOneWidget);
     expect(find.text('250g'), findsOneWidget);
     expect(find.text('500g'), findsOneWidget);
-    expect(find.text('Category (වර්ගය)'), findsOneWidget);
+    expect(find.text('Category'), findsOneWidget);
 
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Product Name (භාණ්ඩයේ නම)'),
+      find.widgetWithText(TextFormField, 'Product Name'),
       'Wijaya තුනපහ',
     );
     await tester.tap(find.text('100g'));
     await tester.pumpAndSettle();
 
     expect(find.text('Wijaya තුනපහ 100g'), findsOneWidget);
+  });
+
+  test('AppLanguageNotifier defaults to English and persists Sinhala selection',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final notifier = AppLanguageNotifier();
+    expect(notifier.state, AppLanguage.en);
+
+    await notifier.setLanguage(AppLanguage.si);
+    expect(notifier.state, AppLanguage.si);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(AppLanguageNotifier.kAppLanguage), 'si');
+
+    final reloaded = AppLanguageNotifier();
+    await reloaded.load();
+    expect(reloaded.state, AppLanguage.si);
   });
 
   test('isOnlineProvider reflects ConnectivityResult accurately', () {

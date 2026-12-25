@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/l10n/app_language_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/settings/providers/owner_pin_provider.dart';
@@ -36,8 +37,12 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
     if (_pin.length == 4) {
       final ok = ref.read(ownerPinProvider.notifier).unlockWithPin(_pin);
       if (!ok) {
+        final s = ref.read(appStringsProvider);
         setState(() {
-          _error = 'PIN එක වැරදියි. නැවත උත්සාහ කරන්න.';
+          _error = s.t(
+            'Incorrect PIN. Please try again.',
+            'PIN එක වැරදියි. නැවත උත්සාහ කරන්න.',
+          );
           _pin = '';
         });
       }
@@ -60,14 +65,15 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
   }
 
   Future<void> _submitPinReset() async {
+    final s = ref.read(appStringsProvider);
     final user = ref.read(currentAuthUserProvider);
     if (user == null || user.email.isEmpty) {
-      setState(() => _error = 'Account email හමුවුණේ නෑ.');
+      setState(() => _error = s.t('Account email not found.', 'Account email හමුවුණේ නෑ.'));
       return;
     }
     final password = _passCtrl.text;
     if (password.isEmpty) {
-      setState(() => _error = 'Account password එක ඇතුළත් කරන්න.');
+      setState(() => _error = s.t('Enter your account password.', 'Account password එක ඇතුළත් කරන්න.'));
       return;
     }
 
@@ -84,10 +90,13 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
       await ref.read(ownerPinProvider.notifier).disablePin();
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(
+          SnackBar(
             backgroundColor: AppTheme.primaryGreen,
             content: Text(
-              'POS PIN reset කළා! Settings වලින් අලුත් PIN එකක් දාන්න.',
+              s.t(
+                'POS PIN reset! Set a new PIN in Settings.',
+                'POS PIN reset කළා! Settings වලින් අලුත් PIN එකක් දාන්න.',
+              ),
             ),
           ),
         );
@@ -104,6 +113,7 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final shop = ref.watch(shopSettingsProvider);
     final logoBytes = shop.logoBytes;
 
@@ -162,8 +172,14 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
                     const SizedBox(height: 4),
                     Text(
                       _showForgotMode
-                          ? 'PIN එක reset කිරීමට Shop Account password එක ඇතුළත් කරන්න'
-                          : 'POS එක unlock කිරීමට 4-digit PIN එක ඇතුළත් කරන්න',
+                          ? s.t(
+                              'Enter your Shop Account password to reset PIN',
+                              'PIN එක reset කිරීමට Shop Account password එක ඇතුළත් කරන්න',
+                            )
+                          : s.t(
+                              'Enter your 4-digit PIN to unlock POS',
+                              'POS එක unlock කිරීමට 4-digit PIN එක ඇතුළත් කරන්න',
+                            ),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 13,
@@ -197,9 +213,9 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
                                 obscureText: true,
                                 autofocus: true,
                                 enabled: !_isResetting,
-                                decoration: const InputDecoration(
-                                  labelText: 'Account Password',
-                                  prefixIcon: Icon(Icons.lock_outline),
+                                decoration: InputDecoration(
+                                  labelText: s.t('Account Password', 'Account මුරපදය'),
+                                  prefixIcon: const Icon(Icons.lock_outline),
                                 ),
                                 onSubmitted: (_) => _submitPinReset(),
                               ),
@@ -228,7 +244,7 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
                                           color: Colors.white,
                                         ),
                                       )
-                                    : const Text('Verify & Reset PIN'),
+                                    : Text(s.t('Verify & Reset PIN', 'තහවුරු කර PIN Reset කරන්න')),
                               ),
                               const SizedBox(height: 8),
                               TextButton(
@@ -241,7 +257,7 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
                                           _passCtrl.clear();
                                         });
                                       },
-                                child: const Text('Back to PIN'),
+                                child: Text(s.t('Back to PIN', 'ආපසු PIN වෙත')),
                               ),
                             ],
                           ),
@@ -319,7 +335,7 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
                           });
                         },
                         icon: const Icon(Icons.help_outline_rounded, size: 17),
-                        label: const Text('Forgot PIN?'),
+                        label: Text(s.t('Forgot PIN?', 'PIN එක අමතකද?')),
                       ),
                     ],
                   ],

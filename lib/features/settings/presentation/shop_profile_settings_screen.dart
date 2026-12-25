@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -66,6 +67,7 @@ class _ShopProfileSettingsScreenState
 
   Future<void> _pickLogo() async {
     if (_isPickingLogo) return;
+    final s = ref.read(appStringsProvider);
     setState(() => _isPickingLogo = true);
     try {
       final picker = ImagePicker();
@@ -81,9 +83,14 @@ class _ShopProfileSettingsScreenState
       if (encoded == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               backgroundColor: AppTheme.dangerFg,
-              content: Text('තෝරපු image file එක කියවන්න බැරි වුණා.'),
+              content: Text(
+                s.t(
+                  'Could not read the selected image file.',
+                  'තෝරපු image file එක කියවන්න බැරි වුණා.',
+                ),
+              ),
             ),
           );
         }
@@ -102,7 +109,7 @@ class _ShopProfileSettingsScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.dangerFg,
-            content: Text('Logo තෝරන්න බැරි වුණා: $e'),
+            content: Text('${s.t('Failed to pick logo', 'Logo තෝරන්න බැරි වුණා')}: $e'),
           ),
         );
       }
@@ -121,6 +128,7 @@ class _ShopProfileSettingsScreenState
 
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate() || _isSaving) return;
+    final s = ref.read(appStringsProvider);
 
     setState(() => _isSaving = true);
     try {
@@ -138,9 +146,11 @@ class _ShopProfileSettingsScreenState
       if (mounted) {
         setState(() => _hasEdited = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             backgroundColor: AppTheme.primaryGreen,
-            content: Text('Shop Profile save කරන ලදී!'),
+            content: Text(
+              s.t('Shop profile saved!', 'කඩේ විස්තර save කරන ලදී!'),
+            ),
           ),
         );
       }
@@ -149,7 +159,9 @@ class _ShopProfileSettingsScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.dangerFg,
-            content: Text('Profile save කරන්න බැරි වුණා: $e'),
+            content: Text(
+              '${s.t('Could not save profile', 'විස්තර save කරන්න බැරි වුණා')}: $e',
+            ),
           ),
         );
       }
@@ -164,11 +176,12 @@ class _ShopProfileSettingsScreenState
       _syncFromState(next);
     });
 
+    final s = ref.watch(appStringsProvider);
     final settings = ref.watch(shopSettingsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Shop Profile (කඩේ විස්තර)'),
+        title: Text(s.shopProfileTitle),
         actions: const [
           OwnerLockActionButton(),
         ],
@@ -179,8 +192,11 @@ class _ShopProfileSettingsScreenState
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
             SettingsSectionCard(
-              title: 'Shop Information & Logo',
-              subtitle: 'බිල් පත්‍රයේ මුදුනේ print වන ඔබේ කඩේ විස්තර සහ Logo එක',
+              title: s.t('Shop Information & Logo', 'කඩේ විස්තර සහ Logo'),
+              subtitle: s.t(
+                'Printed at the top of your customer receipts',
+                'බිල් පත්‍රයේ මුදුනේ print වන ඔබේ කඩේ විස්තර සහ Logo එක',
+              ),
               icon: Icons.storefront_rounded,
               children: [
                 Container(
@@ -217,18 +233,21 @@ class _ShopProfileSettingsScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Shop Logo (බිල් Logo එක)',
-                              style: TextStyle(
+                            Text(
+                              s.t('Shop Logo', 'බිල් Logo එක'),
+                              style: const TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                                 color: AppTheme.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 2),
-                            const Text(
-                              'බිල් පත්‍රයේ උඩින්ම පෙන්වන logo එක තෝරන්න',
-                              style: TextStyle(
+                            Text(
+                              s.t(
+                                'Choose a logo to appear at the top of receipts',
+                                'බිල් පත්‍රයේ උඩින්ම පෙන්වන logo එක තෝරන්න',
+                              ),
+                              style: const TextStyle(
                                 fontSize: 11.5,
                                 color: AppTheme.textSecondary,
                               ),
@@ -265,8 +284,8 @@ class _ShopProfileSettingsScreenState
                                           ),
                                     label: Text(
                                       _logoBytes != null
-                                          ? 'Change Logo'
-                                          : 'Choose Logo',
+                                          ? s.t('Change Logo', 'Logo වෙනස් කරන්න')
+                                          : s.t('Choose Logo', 'Logo තෝරන්න'),
                                       style: const TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w700,
@@ -289,9 +308,9 @@ class _ShopProfileSettingsScreenState
                                           color: AppTheme.dangerFg,
                                         ),
                                       ),
-                                      child: const Text(
-                                        'Remove',
-                                        style: TextStyle(fontSize: 12),
+                                      child: Text(
+                                        s.t('Remove', 'ඉවත් කරන්න'),
+                                        style: const TextStyle(fontSize: 12),
                                       ),
                                     ),
                                   ),
@@ -307,13 +326,13 @@ class _ShopProfileSettingsScreenState
                 TextFormField(
                   controller: _nameCtrl,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Shop Name (කඩේ නම)',
+                  decoration: InputDecoration(
+                    labelText: s.t('Shop Name', 'කඩේ නම'),
                     hintText: 'e.g., Perera Super Grocery',
-                    prefixIcon: Icon(Icons.store_outlined),
+                    prefixIcon: const Icon(Icons.store_outlined),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'කඩේ නම ඇතුළත් කරන්න'
+                      ? s.t('Enter shop name', 'කඩේ නම ඇතුළත් කරන්න')
                       : null,
                   onChanged: (_) => setState(() => _hasEdited = true),
                 ),
@@ -321,10 +340,10 @@ class _ShopProfileSettingsScreenState
                 TextFormField(
                   controller: _addressCtrl,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Address (ලිපිනය)',
+                  decoration: InputDecoration(
+                    labelText: s.t('Address', 'ලිපිනය'),
                     hintText: 'e.g., No. 45, Main Street, Galle',
-                    prefixIcon: Icon(Icons.location_on_outlined),
+                    prefixIcon: const Icon(Icons.location_on_outlined),
                   ),
                   onChanged: (_) => setState(() => _hasEdited = true),
                 ),
@@ -332,20 +351,20 @@ class _ShopProfileSettingsScreenState
                 TextFormField(
                   controller: _phoneCtrl,
                   keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone Number (දුරකථන අංකය)',
+                  decoration: InputDecoration(
+                    labelText: s.t('Phone Number', 'දුරකථන අංකය'),
                     hintText: 'e.g., 077 123 4567',
-                    prefixIcon: Icon(Icons.phone_outlined),
+                    prefixIcon: const Icon(Icons.phone_outlined),
                   ),
                   onChanged: (_) => setState(() => _hasEdited = true),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _footerCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Receipt Footer Message (බිල් පහළ පණිවිඩය)',
+                  decoration: InputDecoration(
+                    labelText: s.t('Receipt Footer Message', 'බිල් පහළ පණිවිඩය'),
                     hintText: 'e.g., Thank you! Come again.',
-                    prefixIcon: Icon(Icons.short_text_rounded),
+                    prefixIcon: const Icon(Icons.short_text_rounded),
                   ),
                   onChanged: (_) => setState(() => _hasEdited = true),
                 ),
@@ -362,7 +381,7 @@ class _ShopProfileSettingsScreenState
             ),
             const SizedBox(height: 20),
             PrimaryButton(
-              label: 'Save Profile',
+              label: s.t('Save Profile', 'විස්තර සුරකින්න'),
               icon: Icons.save_rounded,
               isLoading: _isSaving,
               onPressed: _saveProfile,

@@ -10,6 +10,7 @@ class WeightInputDialog extends StatefulWidget {
   final double unitPrice;
   final double? initialQty;
   final double? maxQty;
+  final bool isSinhala;
 
   const WeightInputDialog({
     super.key,
@@ -18,6 +19,7 @@ class WeightInputDialog extends StatefulWidget {
     required this.unitPrice,
     this.initialQty,
     this.maxQty,
+    this.isSinhala = false,
   });
 
   @override
@@ -216,13 +218,19 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
                 segments: [
                   ButtonSegment(
                     value: _WeightDialogMode.weight,
-                    label: Text('බර (${widget.unit})'),
+                    label: Text(
+                      widget.isSinhala
+                          ? 'බර (${widget.unit})'
+                          : 'Weight (${widget.unit})',
+                    ),
                     icon: const Icon(Icons.scale_rounded, size: 16),
                   ),
-                  const ButtonSegment(
+                  ButtonSegment(
                     value: _WeightDialogMode.amount,
-                    label: Text('මුදල (Rs.)'),
-                    icon: Icon(Icons.payments_outlined, size: 16),
+                    label: Text(
+                      widget.isSinhala ? 'මුදල (Rs.)' : 'Amount (Rs.)',
+                    ),
+                    icon: const Icon(Icons.payments_outlined, size: 16),
                   ),
                 ],
                 selected: {_mode},
@@ -246,15 +254,23 @@ class _WeightInputDialogState extends State<WeightInputDialog> {
                   const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                 labelText: isAmountMode
-                    ? 'Amount (රුපියල් ගාණ)'
-                    : 'Quantity (${widget.unit})',
+                    ? (widget.isSinhala
+                        ? 'මුදල (රුපියල් ගාණ)'
+                        : 'Amount (Rs.)')
+                    : (widget.isSinhala
+                        ? 'ප්‍රමාණය (${widget.unit})'
+                        : 'Quantity (${widget.unit})'),
                 prefixText: isAmountMode ? 'Rs. ' : null,
                 suffixText: isAmountMode ? null : widget.unit,
                 errorMaxLines: 2,
                 errorText: exceedsStock
                     ? (isAmountMode && maxAmount != null
-                        ? 'Stock ඇත්තේ ${_formatQty(maxQty)} ${widget.unit} (උපරිම ${CurrencyFormatter.format(maxAmount)}) පමණයි'
-                        : 'Stock එකේ ඇත්තේ ${_formatQty(maxQty)} ${widget.unit} පමණයි')
+                        ? (widget.isSinhala
+                            ? 'Stock ඇත්තේ ${_formatQty(maxQty)} ${widget.unit} (උපරිම ${CurrencyFormatter.format(maxAmount)}) පමණයි'
+                            : 'Only ${_formatQty(maxQty)} ${widget.unit} in stock (Max ${CurrencyFormatter.format(maxAmount)})')
+                        : (widget.isSinhala
+                            ? 'Stock එකේ ඇත්තේ ${_formatQty(maxQty)} ${widget.unit} පමණයි'
+                            : 'Only ${_formatQty(maxQty)} ${widget.unit} in stock'))
                     : null,
                 suffixStyle: const TextStyle(
                   fontWeight: FontWeight.w700,

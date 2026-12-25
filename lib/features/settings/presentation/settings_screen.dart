@@ -8,10 +8,12 @@ import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/owner_pin_provider.dart';
 import '../providers/shop_settings_provider.dart';
+import '../providers/staff_cashiers_provider.dart';
 import 'cloud_backup_settings_screen.dart';
 import 'general_printer_settings_screen.dart';
 import 'security_settings_screen.dart';
 import 'shop_profile_settings_screen.dart';
+import 'staff_management_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -82,6 +84,8 @@ class SettingsScreen extends ConsumerWidget {
     final authUser = ref.watch(currentAuthUserProvider);
     final settings = ref.watch(shopSettingsProvider);
     final pinState = ref.watch(ownerPinProvider);
+    final staffState = ref.watch(staffCashiersProvider);
+    final activeCashierCount = staffState.activeCashiers.length;
     final isOnline = ref.watch(isOnlineProvider);
     final syncStatus = ref.watch(syncStatusProvider).asData?.value;
     final logoBytes = settings.logoBytes;
@@ -300,6 +304,41 @@ class SettingsScreen extends ConsumerWidget {
                       context,
                       MaterialPageRoute(
                         builder: (_) => const SecuritySettingsScreen(),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 68),
+                _SettingsMenuTile(
+                  icon: Icons.groups_2_rounded,
+                  iconBg: activeCashierCount > 0
+                      ? AppTheme.primaryLight
+                      : AppTheme.surfaceBg,
+                  iconColor: activeCashierCount > 0
+                      ? AppTheme.primaryGreen
+                      : AppTheme.textSecondary,
+                  title: s.t('Staff & Cashiers', 'සේවකයින් (Cashiers)'),
+                  subtitle: s.t(
+                    'Add cashiers with individual 4-digit PINs & track sales per cashier',
+                    'වෙන වෙනම 4-digit PIN සහිත Cashiers ලා එකතු කර බිල් පාලනය කරන්න',
+                  ),
+                  badgeLabel: activeCashierCount > 0
+                      ? s.t(
+                          '$activeCashierCount Active',
+                          '$activeCashierCount සක්‍රීයයි',
+                        )
+                      : s.t('Add Staff', 'එකතු කරන්න'),
+                  badgeBg: activeCashierCount > 0
+                      ? AppTheme.primaryLight
+                      : AppTheme.surfaceBg,
+                  badgeFg: activeCashierCount > 0
+                      ? AppTheme.primaryDark
+                      : AppTheme.textSecondary,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const StaffManagementScreen(),
                       ),
                     );
                   },

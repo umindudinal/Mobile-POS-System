@@ -25,6 +25,7 @@ import '../../settings/presentation/printer_setup_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../settings/providers/owner_pin_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
+import '../../settings/providers/staff_cashiers_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/checkout_provider.dart';
 import '../providers/held_bills_provider.dart';
@@ -357,6 +358,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         paidAmount: completed.paidAmount,
         paymentMethod: completed.paymentMethod,
         customerName: completed.customerName,
+        cashierName: completed.cashierName,
         printed: completed.printed,
       ),
     );
@@ -1379,6 +1381,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         _ => totalToPrint,
       };
 
+      final operatorName = ref.read(activeOperatorNameProvider);
       final billNo = await ref.read(checkoutProvider.notifier).checkout(
             paymentMethod: _paymentMethod,
             paidAmount: paidAmount,
@@ -1410,6 +1413,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
             shopAddress: shopSettings.shopAddress,
             shopPhone: shopSettings.shopPhone,
             billNumber: billNo,
+            cashierName: operatorName,
             items: itemsToPrint,
             subtotal: subtotalToPrint,
             discount: discountToPrint,
@@ -1453,6 +1457,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
           paidAmount: paidAmount,
           paymentMethod: _paymentMethod,
           customerName: selectedCustomerName,
+          cashierName: operatorName,
           printed: printed,
         ),
       );
@@ -2536,6 +2541,7 @@ class _CompletedBillData {
   final double paidAmount;
   final String paymentMethod;
   final String? customerName;
+  final String? cashierName;
   final bool printed;
 
   const _CompletedBillData({
@@ -2550,5 +2556,6 @@ class _CompletedBillData {
     required this.paymentMethod,
     required this.printed,
     this.customerName,
+    this.cashierName,
   });
 }

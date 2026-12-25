@@ -19,6 +19,7 @@ class BillReceiptDialog extends StatefulWidget {
   final double paidAmount;
   final String paymentMethod;
   final String? customerName;
+  final String? cashierName;
   final bool printed;
   final bool isHistoryView;
   final String status;
@@ -36,6 +37,7 @@ class BillReceiptDialog extends StatefulWidget {
     required this.paidAmount,
     required this.paymentMethod,
     this.customerName,
+    this.cashierName,
     this.printed = false,
     this.isHistoryView = false,
     this.status = 'completed',
@@ -66,6 +68,7 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
         billNumber: widget.billNumber,
         createdAt: widget.createdAt,
         customerName: widget.customerName,
+        cashierName: widget.cashierName,
         items: widget.items,
         subtotal: widget.subtotal,
         discount: widget.discount,
@@ -94,6 +97,7 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
       footerMessage: shop.receiptFooter,
       paperWidthMm: shop.paperWidthMm,
       customerName: widget.customerName,
+      cashierName: widget.cashierName,
       logoBase64: shop.logoBase64,
     );
   }
@@ -299,6 +303,9 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
                   Text('Bill: ${widget.billNumber}'),
                   Text('Date: $dateStr'),
                   Text('Pay : ${widget.paymentMethod.toUpperCase()}'),
+                  if (widget.cashierName != null &&
+                      widget.cashierName!.isNotEmpty)
+                    Text('Staff: ${widget.cashierName}'),
                   if (widget.customerName != null &&
                       widget.customerName!.isNotEmpty)
                     Text('Cust: ${widget.customerName}'),

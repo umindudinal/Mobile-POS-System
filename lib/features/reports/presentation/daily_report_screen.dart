@@ -654,6 +654,168 @@ class DailyReportScreen extends ConsumerWidget {
                         ],
                       ),
 
+                      // Sales by Cashier Card
+                      if (report.cashierBreakdown.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.groups_2_rounded,
+                                      color: AppTheme.primaryGreen,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      s.t(
+                                        'Sales by Cashier',
+                                        'සේවකයින් අනුව විකුණුම්',
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                ...report.cashierBreakdown.asMap().entries.map((entry) {
+                                  final idx = entry.key;
+                                  final c = entry.value;
+                                  final isOwnerRow =
+                                      c.cashierName.toLowerCase() == 'owner';
+                                  return Column(
+                                    children: [
+                                      if (idx > 0)
+                                        const Padding(
+                                          padding:
+                                              EdgeInsets.symmetric(vertical: 8),
+                                          child: Divider(height: 1),
+                                        ),
+                                      Row(
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 17,
+                                            backgroundColor: isOwnerRow
+                                                ? AppTheme.primaryLight
+                                                : AppTheme.warningBg,
+                                            child: Icon(
+                                              isOwnerRow
+                                                  ? Icons.verified_user_rounded
+                                                  : Icons.badge_outlined,
+                                              size: 16,
+                                              color: isOwnerRow
+                                                  ? AppTheme.primaryDark
+                                                  : AppTheme.warningFg,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        c.cashierName,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 14,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: AppTheme
+                                                              .textPrimary,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                    Text(
+                                                      '(${c.billCount} ${s.t('bills', 'බිල්')})',
+                                                      style: const TextStyle(
+                                                        fontSize: 11.5,
+                                                        color: AppTheme
+                                                            .textSecondary,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Wrap(
+                                                  spacing: 8,
+                                                  runSpacing: 2,
+                                                  children: [
+                                                    Text(
+                                                      '${s.t('Cash', 'මුදල්')}: ${CurrencyFormatter.format(c.cashSales)}',
+                                                      style: const TextStyle(
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: AppTheme
+                                                            .primaryGreen,
+                                                      ),
+                                                    ),
+                                                    if (c.digitalSales > 0)
+                                                      Text(
+                                                        'Card/QR: ${CurrencyFormatter.format(c.digitalSales)}',
+                                                        style: const TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color:
+                                                              AppTheme.infoFg,
+                                                        ),
+                                                      ),
+                                                    if (c.creditSales > 0)
+                                                      Text(
+                                                        '${s.t('Credit', 'ණය')}: ${CurrencyFormatter.format(c.creditSales)}',
+                                                        style: const TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color:
+                                                              AppTheme.dangerFg,
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            CurrencyFormatter.format(
+                                              c.totalSales,
+                                            ),
+                                            style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppTheme.textPrimary,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  );
+                                }),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+
                       // Top Selling Products Card
                       if (report.topProducts.isNotEmpty) ...[
                         const SizedBox(height: 14),

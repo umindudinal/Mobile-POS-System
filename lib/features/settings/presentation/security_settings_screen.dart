@@ -5,6 +5,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../../shared/widgets/pin_pad_dialog.dart';
 import '../providers/owner_pin_provider.dart';
+import '../providers/staff_cashiers_provider.dart';
+import 'staff_management_screen.dart';
 import 'widgets/receipt_preview_card.dart';
 
 class SecuritySettingsScreen extends ConsumerStatefulWidget {
@@ -168,6 +170,8 @@ class _SecuritySettingsScreenState
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
     final pinState = ref.watch(ownerPinProvider);
+    final activeCashierCount =
+        ref.watch(staffCashiersProvider).activeCashiers.length;
 
     return OwnerLockGate(
       screenTitle: s.securityPrivacyTitle,
@@ -259,8 +263,35 @@ class _SecuritySettingsScreenState
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StaffManagementScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.groups_2_outlined, size: 19),
+                    label: Text(
+                      activeCashierCount > 0
+                          ? s.t(
+                              'Manage Cashiers ($activeCashierCount Active)',
+                              'Cashiers ලා පාලනය කරන්න ($activeCashierCount සක්‍රීයයි)',
+                            )
+                          : s.t(
+                              'Add & Manage Cashiers (Staff PINs)',
+                              'Cashiers ලා එකතු කරන්න (Staff PINs)',
+                            ),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
                 if (pinState.isEnabled && pinState.cashierModeEnabled) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.tonalIcon(

@@ -7,6 +7,7 @@ import '../../billing/providers/held_bills_provider.dart';
 import '../../reports/providers/reports_provider.dart';
 import '../../settings/providers/owner_pin_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
+import '../../settings/providers/staff_cashiers_provider.dart';
 import 'auth_provider.dart';
 
 enum ShopSwitchStatus {
@@ -210,8 +211,10 @@ class ShopSwitchNotifier extends StateNotifier<ShopSwitchState> {
       _ref.read(cartProvider.notifier).clearCart();
       _ref.read(heldBillsProvider.notifier).clearAll();
 
-      // 3. Remove previous shop's PIN lock so the new shop is never locked out
+      // 3. Remove previous shop's PIN lock & staff profiles so the new shop is never locked out
       await _ref.read(ownerPinProvider.notifier).disablePin();
+      await _ref.read(staffCashiersProvider.notifier).clearAll();
+      await _ref.read(saleCashierLogProvider.notifier).clearAll();
 
       // 4. Reset previous shop's profile, logo, and printer preferences
       await _ref
@@ -222,6 +225,7 @@ class ShopSwitchNotifier extends StateNotifier<ShopSwitchState> {
       String message;
       try {
         final summary = await syncService.restoreFromCloud(replaceLocal: true);
+        await _ref.read(staffCashiersProvider.notifier).reloadFromDatabase();
         if (summary.totalCount > 0) {
           message =
               'අලුත් කඩේට මාරු වුණා! Cloud backup එකෙන් ${summary.shortSummary} restore කළා.';

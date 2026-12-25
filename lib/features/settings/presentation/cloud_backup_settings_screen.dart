@@ -7,6 +7,7 @@ import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../reports/providers/reports_provider.dart';
+import '../providers/staff_cashiers_provider.dart';
 import 'widgets/receipt_preview_card.dart';
 
 class CloudBackupSettingsScreen extends ConsumerStatefulWidget {
@@ -146,6 +147,7 @@ class _CloudBackupSettingsScreenState
       final summary = await ref
           .read(syncServiceProvider)
           .restoreFromCloud(replaceLocal: mode == 'replace');
+      await ref.read(staffCashiersProvider.notifier).reloadFromDatabase();
       ref.invalidate(syncStatusProvider);
       ref.invalidate(dailyReportProvider);
 

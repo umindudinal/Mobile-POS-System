@@ -12,6 +12,7 @@ import '../../billing/presentation/widgets/bill_receipt_dialog.dart';
 import '../../billing/providers/cart_provider.dart';
 import '../../credit_ledger/providers/credit_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
+import '../../settings/providers/staff_cashiers_provider.dart';
 import '../providers/reports_provider.dart';
 import 'bill_void_helper.dart';
 
@@ -38,7 +39,11 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
     super.dispose();
   }
 
-  Future<void> _openBillReceipt(Sale sale, String? customerName) async {
+  Future<void> _openBillReceipt(
+    Sale sale,
+    String? customerName,
+    String? cashierName,
+  ) async {
     final db = ref.read(appDatabaseProvider);
     final saleItems = await db.salesDao.getItemsForSale(sale.id);
     final unitsMap = await db.salesDao.getProductUnitsMap(
@@ -75,6 +80,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
         paidAmount: sale.paidAmount,
         paymentMethod: sale.paymentMethod,
         customerName: customerName,
+        cashierName: cashierName,
         isHistoryView: true,
         status: sale.status,
         onVoidBill: sale.status == 'completed'
@@ -93,6 +99,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
     final salesAsync = ref.watch(salesHistoryProvider);
+    final saleCashierMap = ref.watch(saleCashierLogProvider);
     final customersMap = <String, String>{
       for (final c in ref.watch(customersListProvider).asData?.value ?? const [])
         c.id: c.name,
@@ -157,16 +164,20 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                 s.status != 'voided') {
               return false;
             }
-            // Search query (bill number or customer name)
+            // Search query (bill number, customer name, or cashier name)
             if (_searchQuery.isNotEmpty) {
               final custName = s.customerId != null
                   ? (customersMap[s.customerId!] ?? '')
                   : '';
+              final cashierName =
+                  s.cashierName ?? saleCashierMap[s.id] ?? '';
               final matchesBill =
                   s.billNumber.toLowerCase().contains(_searchQuery);
               final matchesCust =
                   custName.toLowerCase().contains(_searchQuery);
-              if (!matchesBill && !matchesCust) return false;
+              final matchesCashier =
+                  cashierName.toLowerCase().contains(_searchQuery);
+              if (!matchesBill && !matchesCust && !matchesCashier) return false;
             }
             return true;
           }).toList();
@@ -370,6 +381,8 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                               final custName = sale.customerId != null
                                   ? customersMap[sale.customerId!]
                                   : null;
+                              final cashierName =
+                                  sale.cashierName ?? saleCashierMap[sale.id];
 
                               final accentBg = isVoided
                                   ? AppTheme.surfaceBg
@@ -413,7 +426,11 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                               return Card(
                                 clipBehavior: Clip.antiAlias,
                                 child: InkWell(
-                                  onTap: () => _openBillReceipt(sale, custName),
+                                  onTap: () => _openBillReceipt(
+                                    sale,
+                                    custName,
+                                    cashierName,
+                                  ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(14),
                                     child: Row(
@@ -470,6 +487,17 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                                           .textSecondary,
                                                     ),
                                                   ),
+                                                  if (cashierName != null &&
+                                                      cashierName.isNotEmpty)
+                                                    Text(
+                                                      '• $cashierName',
+                                                      style: const TextStyle(
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: AppTheme.infoFg,
+                                                      ),
+                                                    ),
                                                   if (custName != null &&
                                                       custName.isNotEmpty)
                                                     Text(

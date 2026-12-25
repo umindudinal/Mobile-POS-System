@@ -44,6 +44,7 @@ bool printReceiptInBrowser({
   required String footerMessage,
   required int paperWidthMm,
   String? customerName,
+  String? cashierName,
   String? logoBase64,
 }) {
   final win = _windowOpen('', '_blank', 'width=420,height=640');
@@ -109,6 +110,7 @@ bool printReceiptInBrowser({
   <div>Bill: ${_esc(billNumber)}</div>
   <div>Date: ${_esc(dateStr)}</div>
   <div>Pay : ${_esc(paymentMethod.toUpperCase())}</div>
+  ${cashierName != null && cashierName.isNotEmpty ? '<div>Staff: ${_esc(cashierName)}</div>' : ''}
   ${customerName != null && customerName.isNotEmpty ? '<div>Cust: ${_esc(customerName)}</div>' : ''}
   <div class="hr"></div>
   <table>

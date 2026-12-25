@@ -8,6 +8,7 @@ class OwnerPinState {
   final int autoLockSeconds; // 0 = immediate, 30 (default), 60, 300
   final bool cashierModeEnabled;
   final bool isOwnerSessionActive;
+  final bool hasSelectedRole;
 
   const OwnerPinState({
     this.isEnabled = false,
@@ -16,10 +17,16 @@ class OwnerPinState {
     this.autoLockSeconds = 30,
     this.cashierModeEnabled = false,
     this.isOwnerSessionActive = false,
+    this.hasSelectedRole = false,
   });
 
   /// True when Whole-App POS PIN lock is enabled (Cashier Mode OFF) and locked.
   bool get isLocked => isEnabled && !cashierModeEnabled && !isUnlocked;
+
+  /// True when Cashier Mode is enabled and the user must pick Owner or Cashier
+  /// (+ enter PIN) right after login / app start / shift switch.
+  bool get needsRoleSelection =>
+      isEnabled && cashierModeEnabled && !hasSelectedRole;
 
   /// True when Cashier Mode is active and Owner Mode has not been unlocked.
   /// Cashiers can bill & view stock/prices, while Cost Price, Profit, Reports,
@@ -40,6 +47,7 @@ class OwnerPinState {
     int? autoLockSeconds,
     bool? cashierModeEnabled,
     bool? isOwnerSessionActive,
+    bool? hasSelectedRole,
   }) {
     return OwnerPinState(
       isEnabled: isEnabled ?? this.isEnabled,
@@ -48,6 +56,7 @@ class OwnerPinState {
       autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
       cashierModeEnabled: cashierModeEnabled ?? this.cashierModeEnabled,
       isOwnerSessionActive: isOwnerSessionActive ?? this.isOwnerSessionActive,
+      hasSelectedRole: hasSelectedRole ?? this.hasSelectedRole,
     );
   }
 }
@@ -97,6 +106,7 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
           autoLockSeconds: timeout,
           cashierModeEnabled: cashierMode,
           isOwnerSessionActive: false,
+          hasSelectedRole: false,
         );
       } else {
         state = OwnerPinState(
@@ -105,6 +115,7 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
           autoLockSeconds: timeout,
           cashierModeEnabled: false,
           isOwnerSessionActive: false,
+          hasSelectedRole: false,
         );
       }
     } catch (_) {}
@@ -120,17 +131,40 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
       state = state.copyWith(
         isUnlocked: true,
         isOwnerSessionActive: true,
+        hasSelectedRole: true,
       );
       return true;
     }
     return false;
   }
 
+  /// Completes post-login Role Selection as a Cashier (enters POS in Cashier Mode).
+  void enterCashierSession() {
+    if (!state.isEnabled) return;
+    state = state.copyWith(
+      isUnlocked: false,
+      isOwnerSessionActive: false,
+      hasSelectedRole: true,
+    );
+  }
+
+  /// Drops from Owner Mode back to Cashier Mode (or locks whole POS if Cashier Mode is off).
   void lock() {
     if (!state.isEnabled) return;
     state = state.copyWith(
       isUnlocked: false,
       isOwnerSessionActive: false,
+      hasSelectedRole: state.cashierModeEnabled,
+    );
+  }
+
+  /// Returns to the post-login Owner vs Cashier Role Selection screen.
+  void requireRoleSelection() {
+    if (!state.isEnabled) return;
+    state = state.copyWith(
+      isUnlocked: false,
+      isOwnerSessionActive: false,
+      hasSelectedRole: false,
     );
   }
 
@@ -158,6 +192,7 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
       pinHash: hashed,
       isUnlocked: true,
       isOwnerSessionActive: true,
+      hasSelectedRole: true,
     );
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -172,6 +207,7 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
     state = state.copyWith(
       cashierModeEnabled: enabled,
       isOwnerSessionActive: enabled ? true : false,
+      hasSelectedRole: true,
     );
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -196,6 +232,7 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
       isUnlocked: false,
       cashierModeEnabled: false,
       isOwnerSessionActive: false,
+      hasSelectedRole: false,
     );
     try {
       final prefs = await SharedPreferences.getInstance();

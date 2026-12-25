@@ -11,6 +11,7 @@ import 'package:pos_system/core/utils/scale_barcode_parser.dart';
 import 'package:pos_system/core/utils/whatsapp_helper.dart';
 import 'package:pos_system/features/auth/providers/auth_provider.dart';
 import 'package:pos_system/features/auth/presentation/forgot_password_screen.dart';
+import 'package:pos_system/features/auth/presentation/role_selection_screen.dart';
 import 'package:pos_system/features/auth/presentation/shop_switch_screen.dart';
 import 'package:pos_system/features/auth/providers/shop_switch_provider.dart';
 import 'package:pos_system/features/billing/presentation/widgets/bill_receipt_dialog.dart';
@@ -29,9 +30,12 @@ import 'package:pos_system/features/reports/presentation/bill_history_screen.dar
 import 'package:pos_system/features/reports/presentation/daily_report_screen.dart';
 import 'package:pos_system/features/reports/providers/reports_provider.dart';
 import 'package:pos_system/features/settings/presentation/settings_screen.dart';
+import 'package:pos_system/features/settings/presentation/staff_management_screen.dart';
 import 'package:pos_system/features/settings/providers/owner_pin_provider.dart';
 import 'package:pos_system/features/settings/providers/shop_settings_provider.dart';
+import 'package:pos_system/features/settings/providers/staff_cashiers_provider.dart';
 import 'package:pos_system/shared/widgets/app_lock_screen.dart';
+import 'package:pos_system/shared/widgets/staff_switcher_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAuthService extends Fake implements AuthService {
@@ -191,6 +195,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 3. Navigate to Cloud Backup & Data
+    await tester.ensureVisible(find.text('Cloud Backup & Data'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cloud Backup & Data'));
     await tester.pumpAndSettle();
     expect(find.text('Cloud Backup & Phone Restore'), findsOneWidget);
@@ -199,6 +205,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 4. Navigate to General & Printer and test live EN -> සිංහල switch!
+    await tester.ensureVisible(find.text('General & Printer'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('General & Printer'));
     await tester.pumpAndSettle();
     expect(find.text('App Language'), findsOneWidget);
@@ -1748,5 +1756,297 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Owner Access Only'), findsOneWidget);
     expect(find.text('SHOP & GENERAL'), findsNothing);
+  });
+
+  test('StaffCashiersNotifier & SaleCashierLogNotifier manage multiple cashiers and PINs',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final ownerNotifier = container.read(ownerPinProvider.notifier);
+    final staffNotifier = container.read(staffCashiersProvider.notifier);
+    final logNotifier = container.read(saleCashierLogProvider.notifier);
+
+    await ownerNotifier.setPin('1234');
+    await ownerNotifier.setCashierMode(true);
+
+    // Add two cashiers with separate PINs
+    final kasun = await staffNotifier.addCashier(name: 'Kasun', pin: '2222');
+    final nimali = await staffNotifier.addCashier(name: 'Nimali', pin: '3333');
+
+    expect(container.read(staffCashiersProvider).cashiers.length, 2);
+    expect(container.read(staffCashiersProvider).activeCashier?.name, 'Kasun');
+    expect(staffNotifier.isPinUsedByOtherCashier('2222'), isTrue);
+    expect(staffNotifier.isPinUsedByOtherCashier('9999'), isFalse);
+
+    // Owner is still unlocked -> activeOperatorName is Owner
+    expect(container.read(activeOperatorNameProvider), 'Owner');
+
+    // Switch to Cashier Mode -> activeOperatorName becomes Kasun
+    ownerNotifier.lock();
+    expect(container.read(activeOperatorNameProvider), 'Kasun');
+
+    // Switch to Nimali with wrong PIN fails, right PIN succeeds
+    expect(await staffNotifier.verifyAndSelectCashier(nimali.id, '0000'), isFalse);
+    expect(container.read(activeOperatorNameProvider), 'Kasun');
+
+    expect(await staffNotifier.verifyAndSelectCashier(nimali.id, '3333'), isTrue);
+    expect(container.read(activeOperatorNameProvider), 'Nimali');
+
+    // Record sale attribution
+    await logNotifier.recordSaleCashier('sale-1', 'Kasun');
+    await logNotifier.recordSaleCashier('sale-2', 'Nimali');
+    expect(container.read(saleCashierLogProvider)['sale-1'], 'Kasun');
+    expect(container.read(saleCashierLogProvider)['sale-2'], 'Nimali');
+
+    // Disabling active cashier clears active selection cleanly
+    await staffNotifier.updateCashier(id: nimali.id, isActive: false);
+    expect(container.read(staffCashiersProvider).activeCashier, isNull);
+    expect(container.read(activeOperatorNameProvider), 'Cashier');
+
+    // Deleting cashier removes from list
+    await staffNotifier.deleteCashier(kasun.id);
+    expect(container.read(staffCashiersProvider).cashiers.length, 1);
+  });
+
+  testWidgets('StaffManagementScreen lets Owner add a cashier with 4-digit PIN',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await container.read(ownerPinProvider.notifier).setPin('1234');
+    await container.read(ownerPinProvider.notifier).setCashierMode(true);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: StaffManagementScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No Cashiers Added Yet'), findsOneWidget);
+
+    await tester.tap(find.text('Add First Cashier'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Cashier Name'),
+      'Kasun',
+    );
+    // Try using Owner PIN 1234 -> blocked!
+    await tester.enterText(
+      find.widgetWithText(TextFormField, '4-Digit Cashier PIN'),
+      '1234',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Confirm 4-Digit PIN'),
+      '1234',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Add Cashier'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Cannot use the same PIN as the Owner PIN'),
+      findsOneWidget,
+    );
+
+    // Enter unique Cashier PIN 2222 -> succeeds!
+    await tester.enterText(
+      find.widgetWithText(TextFormField, '4-Digit Cashier PIN'),
+      '2222',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Confirm 4-Digit PIN'),
+      '2222',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Add Cashier'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kasun'), findsOneWidget);
+    expect(container.read(staffCashiersProvider).cashiers.length, 1);
+  });
+
+  testWidgets(
+      'StaffSwitcherSheet switches cashiers via PIN and DailyReportScreen renders Sales by Cashier',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer(
+      overrides: [
+        dailyReportProvider.overrideWith(
+          (ref) async => const DailyReportData(
+            totalSales: 8000,
+            totalProfit: 1500,
+            billCount: 6,
+            totalCreditBalance: 0,
+            lowStockProducts: [],
+            cashSales: 8000,
+            cashierBreakdown: [
+              CashierSalesSummary(
+                cashierName: 'Kasun',
+                billCount: 4,
+                totalSales: 5500,
+                cashSales: 5500,
+              ),
+              CashierSalesSummary(
+                cashierName: 'Nimali',
+                billCount: 2,
+                totalSales: 2500,
+                cashSales: 2500,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(ownerPinProvider.notifier).setPin('1234');
+    await container.read(ownerPinProvider.notifier).setCashierMode(true);
+    await container
+        .read(staffCashiersProvider.notifier)
+        .addCashier(name: 'Kasun', pin: '2222');
+    await container
+        .read(staffCashiersProvider.notifier)
+        .addCashier(name: 'Nimali', pin: '3333');
+    container.read(ownerPinProvider.notifier).lock();
+
+    // 1. Test switching from Kasun -> Nimali with PIN 3333 in StaffSwitcherSheet
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => StaffSwitcherSheet.show(context),
+                child: const Text('Switch'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Switch'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kasun'), findsOneWidget);
+    expect(find.text('Nimali'), findsOneWidget);
+
+    await tester.tap(find.text('Nimali'));
+    await tester.pumpAndSettle();
+
+    // Enter Nimali's 4-digit PIN (3-3-3-3)
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.text('3'));
+    }
+    await tester.pumpAndSettle();
+
+    expect(container.read(activeOperatorNameProvider), 'Nimali');
+
+    // 2. Unlock Owner Mode and check Sales by Cashier card on DailyReportScreen
+    container.read(ownerPinProvider.notifier).unlockWithPin('1234');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: DailyReportScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    expect(find.text('Sales by Cashier'), findsOneWidget);
+    expect(find.text('Kasun'), findsOneWidget);
+    expect(find.text('Nimali'), findsOneWidget);
+    expect(find.text('Rs. 5,500.00'), findsOneWidget);
+  });
+
+  testWidgets(
+      'GroceryPosApp shows RoleSelectionScreen after login and logs in Cashier via PIN',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({
+      ShopSwitchNotifier.kLastUserId: 'user-1',
+      ShopSwitchNotifier.kLastUserEmail: 'owner@grocery.lk',
+    });
+
+    final container = ProviderContainer(
+      overrides: [
+        currentAuthUserProvider.overrideWithValue(
+          const AuthUserInfo(id: 'user-1', email: 'owner@grocery.lk'),
+        ),
+        productsListProvider.overrideWith((ref) => Stream.value(const [])),
+        categoriesListProvider.overrideWith((ref) => Stream.value(const [])),
+        customersListProvider.overrideWith((ref) => Stream.value(const [])),
+        isOnlineProvider.overrideWithValue(true),
+        syncStatusProvider.overrideWith(
+          (ref) async => const SyncStatusInfo(pendingCount: 0),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(ownerPinProvider.notifier).setPin('1234');
+    await container.read(ownerPinProvider.notifier).setCashierMode(true);
+    await container
+        .read(staffCashiersProvider.notifier)
+        .addCashier(name: 'Kasun', pin: '2222');
+    await container
+        .read(staffCashiersProvider.notifier)
+        .addCashier(name: 'Nimali', pin: '3333');
+    // Simulate fresh login / app launch requiring role selection
+    container.read(ownerPinProvider.notifier).requireRoleSelection();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const GroceryPosApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Post-login RoleSelectionScreen is shown with Owner + Cashiers!
+    expect(find.byType(RoleSelectionScreen), findsOneWidget);
+    expect(find.text('Who is using the POS?'), findsOneWidget);
+    expect(find.text('Owner Login'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(RoleSelectionScreen),
+        matching: find.text('Kasun'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(RoleSelectionScreen),
+        matching: find.text('Nimali'),
+      ),
+      findsOneWidget,
+    );
+
+    // Tap Nimali -> enter Nimali's 4-digit PIN (3-3-3-3)
+    await tester.tap(
+      find.descendant(
+        of: find.byType(RoleSelectionScreen),
+        matching: find.text('Nimali'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.text('3'));
+    }
+    await tester.pumpAndSettle();
+
+    // RoleSelectionScreen dismissed -> POS enters Cashier Mode as Nimali!
+    expect(find.byType(RoleSelectionScreen), findsNothing);
+    expect(container.read(ownerPinProvider).isCashierRestricted, isTrue);
+    expect(container.read(activeOperatorNameProvider), 'Nimali');
+    expect(find.text('Nimali'), findsOneWidget);
   });
 }

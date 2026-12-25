@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_language_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/settings/providers/owner_pin_provider.dart';
+import '../../features/settings/providers/staff_cashiers_provider.dart';
 import 'pin_pad_dialog.dart';
+import 'staff_switcher_sheet.dart';
 
 /// Protects owner-only screens (Reports, Settings, Product Editor) when
 /// Cashier Mode is active or Whole-App Lock is locked.
@@ -157,58 +159,25 @@ class OwnerLockActionButton extends ConsumerWidget {
 
     if (pinState.cashierModeEnabled) {
       final isRestricted = pinState.isCashierRestricted;
+      final activeCashier = ref.watch(staffCashiersProvider).activeCashier;
+      final pillLabel = isRestricted
+          ? (activeCashier?.name ?? s.t('Cashier', 'සේවක'))
+          : s.t('Owner', 'අයිතිකරු');
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
         child: Tooltip(
           message: isRestricted
               ? s.t(
-                  'Cashier Mode — Tap to unlock Owner Mode',
-                  'Cashier Mode — Owner Mode විවෘත කිරීමට tap කරන්න',
+                  'Cashier Mode ($pillLabel) — Tap to switch Cashier or unlock Owner Mode',
+                  'Cashier Mode ($pillLabel) — සේවකයා හෝ Owner Mode මාරු කිරීමට tap කරන්න',
                 )
               : s.t(
-                  'Owner Mode — Tap to return to Cashier Mode',
-                  'Owner Mode — නැවත Cashier Mode වෙත යාමට tap කරන්න',
+                  'Owner Mode — Tap to switch to Cashier Mode',
+                  'Owner Mode — Cashier Mode වෙත මාරු වීමට tap කරන්න',
                 ),
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
-            onTap: () async {
-              if (isRestricted) {
-                final unlocked = await PinPadDialog.showVerify(
-                  context,
-                  ref,
-                  title: s.t('Unlock Owner Mode', 'Owner Mode විවෘත කරන්න'),
-                  subtitle: s.t(
-                    'Enter 4-digit Owner PIN to access Cost, Profit, Reports & Settings',
-                    'ගත්ත මිල, ලාභය, වාර්තා සහ Settings බැලීමට Owner PIN එක ඇතුළත් කරන්න',
-                  ),
-                );
-                if (unlocked && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: AppTheme.primaryGreen,
-                      duration: const Duration(seconds: 2),
-                      content: Text(
-                        s.t('Owner Mode unlocked!', 'Owner Mode විවෘත කළා!'),
-                      ),
-                    ),
-                  );
-                }
-              } else {
-                ref.read(ownerPinProvider.notifier).lock();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    backgroundColor: AppTheme.warningFg,
-                    duration: const Duration(seconds: 2),
-                    content: Text(
-                      s.t(
-                        'Switched to Cashier Mode',
-                        'Cashier Mode වෙත මාරු විය',
-                      ),
-                    ),
-                  ),
-                );
-              }
-            },
+            onTap: () => StaffSwitcherSheet.show(context),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
@@ -222,32 +191,37 @@ class OwnerLockActionButton extends ConsumerWidget {
                       .withValues(alpha: 0.35),
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    isRestricted
-                        ? Icons.badge_outlined
-                        : Icons.verified_user_rounded,
-                    size: 15,
-                    color: isRestricted
-                        ? AppTheme.warningFg
-                        : AppTheme.primaryDark,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    isRestricted
-                        ? s.t('Cashier', 'සේවක')
-                        : s.t('Owner', 'අයිතිකරු'),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 112),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isRestricted
+                          ? Icons.badge_outlined
+                          : Icons.verified_user_rounded,
+                      size: 15,
                       color: isRestricted
                           ? AppTheme.warningFg
                           : AppTheme.primaryDark,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        pillLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: isRestricted
+                              ? AppTheme.warningFg
+                              : AppTheme.primaryDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -4,6 +4,7 @@ import 'core/l10n/app_language_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/forgot_password_screen.dart';
 import 'features/auth/presentation/login_screen.dart';
+import 'features/auth/presentation/role_selection_screen.dart';
 import 'features/auth/presentation/shop_switch_screen.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/providers/shop_switch_provider.dart';
@@ -93,6 +94,8 @@ class _GroceryPosAppState extends ConsumerState<GroceryPosApp>
       home = const ForgotPasswordScreen(isRecoveryLinkMode: true);
     } else if (user == null) {
       home = const LoginScreen();
+    } else if (isVerified && pinState.needsRoleSelection) {
+      home = const RoleSelectionScreen();
     } else if (isVerified) {
       home = const _MainShell();
     } else {

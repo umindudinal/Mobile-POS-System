@@ -19,28 +19,32 @@ class DailyReportData {
   });
 }
 
-final dailyReportProvider = FutureProvider.autoDispose<DailyReportData>((ref) async {
+final dailyReportProvider =
+    FutureProvider.autoDispose<DailyReportData>((ref) async {
   final db = ref.watch(appDatabaseProvider);
 
   final now = DateTime.now();
   final startOfDay = DateTime(now.year, now.month, now.day);
   final endOfDay = startOfDay.add(const Duration(days: 1));
 
-  // 1. අද දවසේ sales ටික ගන්නවා
+  // 1. Fetch only completed (non-voided) sales for today
   final todaySales = await (db.select(db.sales)
         ..where((t) =>
+            t.status.equals('completed') &
             t.createdAt.isBiggerOrEqualValue(startOfDay) &
             t.createdAt.isSmallerThanValue(endOfDay)))
       .get();
 
   double totalSales = 0.0;
+  double totalDiscounts = 0.0;
   final saleIds = <String>[];
   for (final s in todaySales) {
     totalSales += s.totalAmount;
+    totalDiscounts += s.discount;
     saleIds.add(s.id);
   }
 
-  // 2. අද විකුණපු බඩු වලින් ලාභය ගණනය කරනවා (unitPrice - costPrice) * qty
+  // 2. Calculate net estimated profit = sum((unitPrice - costPrice) * qty) - discounts
   double totalProfit = 0.0;
   if (saleIds.isNotEmpty) {
     final items = await (db.select(db.saleItems)
@@ -49,19 +53,19 @@ final dailyReportProvider = FutureProvider.autoDispose<DailyReportData>((ref) as
     for (final item in items) {
       totalProfit += (item.unitPrice - item.costPrice) * item.qty;
     }
+    totalProfit -= totalDiscounts;
   }
 
-  // 3. මුළු හිඟ ණය එකතුව ගන්නවා
+  // 3. Total outstanding credit balance across all customers
   final customers = await db.select(db.customers).get();
   final totalCredit = customers.fold(0.0, (sum, c) => sum + c.creditBalance);
 
-  // 4. Low-stock products ටික හොයනවා
+  // 4. Low-stock active products
   final allProducts = await (db.select(db.products)
         ..where((t) => t.isActive.equals(true)))
       .get();
-  final lowStock = allProducts
-      .where((p) => p.stockQty <= p.lowStockAlert)
-      .toList();
+  final lowStock =
+      allProducts.where((p) => p.stockQty <= p.lowStockAlert).toList();
 
   return DailyReportData(
     totalSales: totalSales,

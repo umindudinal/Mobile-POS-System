@@ -13,6 +13,7 @@ import 'package:pos_system/features/auth/providers/auth_provider.dart';
 import 'package:pos_system/features/auth/presentation/forgot_password_screen.dart';
 import 'package:pos_system/features/auth/presentation/shop_switch_screen.dart';
 import 'package:pos_system/features/auth/providers/shop_switch_provider.dart';
+import 'package:pos_system/features/billing/presentation/widgets/bill_receipt_dialog.dart';
 import 'package:pos_system/features/billing/presentation/widgets/weight_input_dialog.dart';
 import 'package:pos_system/features/billing/providers/cart_provider.dart';
 import 'package:pos_system/features/credit_ledger/presentation/customer_detail_screen.dart';
@@ -1052,5 +1053,149 @@ void main() {
     expect(find.textContaining('POS1-20261225-AA11'), findsOneWidget);
     expect(find.text('Payment Received'), findsOneWidget);
     expect(find.text('Cash part payment'), findsOneWidget);
+  });
+
+  testWidgets('BillHistoryScreen displays VOIDED badge and excludes voided from total',
+      (WidgetTester tester) async {
+    final completedSale = Sale(
+      id: 's-ok',
+      billNumber: 'POS1-20261225-0001',
+      customerId: null,
+      subtotal: 500,
+      discount: 0,
+      totalAmount: 500,
+      paidAmount: 500,
+      paymentMethod: 'cash',
+      status: 'completed',
+      createdAt: DateTime(2026, 12, 25, 9, 0),
+      isSynced: true,
+    );
+    final voidedSale = Sale(
+      id: 's-void',
+      billNumber: 'POS1-20261225-0002',
+      customerId: null,
+      subtotal: 1200,
+      discount: 0,
+      totalAmount: 1200,
+      paidAmount: 1200,
+      paymentMethod: 'cash',
+      status: 'voided',
+      createdAt: DateTime(2026, 12, 25, 10, 0),
+      isSynced: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          salesHistoryProvider.overrideWith(
+            (ref) => Stream.value([voidedSale, completedSale]),
+          ),
+          customersListProvider.overrideWith((ref) => Stream.value(const [])),
+        ],
+        child: const MaterialApp(
+          home: BillHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Total excludes voided Rs. 1,200 and only sums completed Rs. 500
+    expect(find.text('VOIDED'), findsOneWidget);
+    expect(find.text('CASH'), findsOneWidget);
+    expect(find.text('Rs. 500.00'), findsAtLeastNWidgets(2));
+
+    // Tap Voided filter -> shows only voided bill
+    await tester.tap(find.text('Voided'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 Bills'), findsOneWidget);
+    expect(find.text('POS1-20261225-0002'), findsOneWidget);
+    expect(find.text('POS1-20261225-0001'), findsNothing);
+  });
+
+  testWidgets('BillReceiptDialog shows Void button for completed bills and hides it for voided bills',
+      (WidgetTester tester) async {
+    var voidCalled = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Column(
+              children: [
+                ElevatedButton(
+                  onPressed: () {
+                    showDialog<void>(
+                      context: context,
+                      builder: (_) => BillReceiptDialog(
+                        shopSettings: const ShopSettings(),
+                        billNumber: 'POS1-20261225-1111',
+                        createdAt: DateTime(2026, 12, 25, 11, 0),
+                        items: const [
+                          CartItem(
+                            productId: 'p1',
+                            name: 'Sugar',
+                            unit: 'kg',
+                            unitPrice: 250,
+                            costPrice: 200,
+                            qty: 1,
+                          ),
+                        ],
+                        subtotal: 250,
+                        discount: 0,
+                        totalAmount: 250,
+                        paidAmount: 250,
+                        paymentMethod: 'cash',
+                        isHistoryView: true,
+                        status: 'completed',
+                        onVoidBill: () async {
+                          voidCalled = true;
+                          return true;
+                        },
+                      ),
+                    );
+                  },
+                  child: const Text('Open Completed'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    showDialog<void>(
+                      context: context,
+                      builder: (_) => BillReceiptDialog(
+                        shopSettings: const ShopSettings(),
+                        billNumber: 'POS1-20261225-2222',
+                        createdAt: DateTime(2026, 12, 25, 11, 30),
+                        items: const [],
+                        subtotal: 250,
+                        discount: 0,
+                        totalAmount: 250,
+                        paidAmount: 250,
+                        paymentMethod: 'cash',
+                        isHistoryView: true,
+                        status: 'voided',
+                      ),
+                    );
+                  },
+                  child: const Text('Open Voided'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Completed bill shows Void / Refund Bill button
+    await tester.tap(find.text('Open Completed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Void / Refund Bill'), findsOneWidget);
+    await tester.tap(find.text('Void / Refund Bill'));
+    await tester.pumpAndSettle();
+    expect(voidCalled, isTrue);
+
+    // Voided bill shows VOIDED / REFUNDED banner and no Void button
+    await tester.tap(find.text('Open Voided'));
+    await tester.pumpAndSettle();
+    expect(find.text('VOIDED / REFUNDED'), findsOneWidget);
+    expect(find.text('Void / Refund Bill'), findsNothing);
   });
 }

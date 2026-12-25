@@ -61,6 +61,76 @@ class SalesDao extends DatabaseAccessor<AppDatabase> with _$SalesDaoMixin {
     });
   }
 
+  /// Atomically voids/refunds a completed sale:
+  /// 1. Marks the sale status as `'voided'` (idempotent: returns `false` if already voided/missing)
+  /// 2. Restores sold quantities back into `Products.stockQty`
+  /// 3. Deducts any unpaid credit balance from `Customers.creditBalance`
+  Future<bool> voidSale(String saleId) async {
+    return transaction<bool>(() async {
+      final sale = await (select(sales)..where((t) => t.id.equals(saleId)))
+          .getSingleOrNull();
+      if (sale == null || sale.status != 'completed') {
+        return false;
+      }
+
+      // 1. Restore stock for every line item
+      final items =
+          await (select(saleItems)..where((t) => t.saleId.equals(saleId)))
+              .get();
+      final now = DateTime.now();
+      for (final item in items) {
+        final productId = item.productId;
+        if (productId != null) {
+          final existing = await (select(products)
+                ..where((t) => t.id.equals(productId)))
+              .getSingleOrNull();
+          if (existing != null) {
+            await (update(products)..where((t) => t.id.equals(productId)))
+                .write(
+              ProductsCompanion(
+                stockQty: Value(existing.stockQty + item.qty),
+                updatedAt: Value(now),
+                isSynced: const Value(false),
+              ),
+            );
+          }
+        }
+      }
+
+      // 2. Restore customer's credit balance if this bill added unpaid credit
+      final customerId = sale.customerId;
+      final unpaidCredit =
+          (sale.totalAmount - sale.paidAmount).clamp(0.0, double.infinity);
+      if (customerId != null && unpaidCredit > 0) {
+        final customer = await (select(customers)
+              ..where((t) => t.id.equals(customerId)))
+            .getSingleOrNull();
+        if (customer != null) {
+          final updatedBalance =
+              (customer.creditBalance - unpaidCredit).clamp(0.0, double.infinity);
+          final cleanedBalance = updatedBalance < 0.005 ? 0.0 : updatedBalance;
+          await (update(customers)..where((t) => t.id.equals(customerId)))
+              .write(
+            CustomersCompanion(
+              creditBalance: Value(cleanedBalance),
+              isSynced: const Value(false),
+            ),
+          );
+        }
+      }
+
+      // 3. Mark sale as voided
+      await (update(sales)..where((t) => t.id.equals(saleId))).write(
+        const SalesCompanion(
+          status: Value('voided'),
+          isSynced: Value(false),
+        ),
+      );
+
+      return true;
+    });
+  }
+
   Stream<List<Sale>> watchRecentSales({int limit = 20}) {
     return (select(sales)
           ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
@@ -83,11 +153,12 @@ class SalesDao extends DatabaseAccessor<AppDatabase> with _$SalesDaoMixin {
         .getSingleOrNull();
   }
 
-  Future<Map<String, String>> getProductUnitsMap(Iterable<String> productIds) async {
+  Future<Map<String, String>> getProductUnitsMap(
+    Iterable<String> productIds,
+  ) async {
     final ids = productIds.toSet().toList();
     if (ids.isEmpty) return const {};
-    final rows =
-        await (select(products)..where((t) => t.id.isIn(ids))).get();
+    final rows = await (select(products)..where((t) => t.id.isIn(ids))).get();
     return {for (final p in rows) p.id: p.unit};
   }
 }

@@ -12,10 +12,11 @@ import '../../billing/providers/cart_provider.dart';
 import '../../credit_ledger/providers/credit_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
 import '../providers/reports_provider.dart';
+import 'bill_void_helper.dart';
 
 enum _DateRangeFilter { today, week, all }
 
-enum _PaymentFilter { all, cash, credit }
+enum _PaymentFilter { all, cash, credit, voided }
 
 class BillHistoryScreen extends ConsumerStatefulWidget {
   const BillHistoryScreen({super.key});
@@ -74,6 +75,15 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
         paymentMethod: sale.paymentMethod,
         customerName: customerName,
         isHistoryView: true,
+        status: sale.status,
+        onVoidBill: sale.status == 'completed'
+            ? () => BillVoidHelper.confirmAndVoidSale(
+                  context,
+                  ref,
+                  sale: sale,
+                  customerName: customerName,
+                )
+            : null,
       ),
     );
   }
@@ -114,13 +124,17 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                 s.createdAt.isBefore(startOfWeek)) {
               return false;
             }
-            // Payment filter
+            // Payment / status filter
             if (_paymentFilter == _PaymentFilter.cash &&
-                s.paymentMethod != 'cash') {
+                (s.paymentMethod != 'cash' || s.status != 'completed')) {
               return false;
             }
             if (_paymentFilter == _PaymentFilter.credit &&
-                s.paymentMethod != 'credit') {
+                (s.paymentMethod != 'credit' || s.status != 'completed')) {
+              return false;
+            }
+            if (_paymentFilter == _PaymentFilter.voided &&
+                s.status != 'voided') {
               return false;
             }
             // Search query (bill number or customer name)
@@ -137,8 +151,11 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
             return true;
           }).toList();
 
-          final filteredTotal =
-              filtered.fold(0.0, (sum, s) => sum + s.totalAmount);
+          final filteredTotal = _paymentFilter == _PaymentFilter.voided
+              ? filtered.fold(0.0, (sum, sale) => sum + sale.totalAmount)
+              : filtered
+                  .where((sale) => sale.status == 'completed')
+                  .fold(0.0, (sum, sale) => sum + sale.totalAmount);
 
           return Column(
             children: [
@@ -224,6 +241,14 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                               () => _paymentFilter = _PaymentFilter.credit,
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          _HistoryChip(
+                            label: s.t('Voided', 'අවලංගු'),
+                            selected: _paymentFilter == _PaymentFilter.voided,
+                            onTap: () => setState(
+                              () => _paymentFilter = _PaymentFilter.voided,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -299,16 +324,17 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                             separatorBuilder: (_, _) =>
                                 const SizedBox(height: 10),
                             itemBuilder: (context, index) {
-                              final s = filtered[index];
-                              final isCash = s.paymentMethod == 'cash';
-                              final custName = s.customerId != null
-                                  ? customersMap[s.customerId!]
+                              final sale = filtered[index];
+                              final isCash = sale.paymentMethod == 'cash';
+                              final isVoided = sale.status == 'voided';
+                              final custName = sale.customerId != null
+                                  ? customersMap[sale.customerId!]
                                   : null;
 
                               return Card(
                                 clipBehavior: Clip.antiAlias,
                                 child: InkWell(
-                                  onTap: () => _openBillReceipt(s, custName),
+                                  onTap: () => _openBillReceipt(sale, custName),
                                   child: Padding(
                                     padding: const EdgeInsets.all(14),
                                     child: Row(
@@ -317,19 +343,25 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                           width: 44,
                                           height: 44,
                                           decoration: BoxDecoration(
-                                            color: isCash
-                                                ? AppTheme.primaryLight
-                                                : AppTheme.dangerBg,
+                                            color: isVoided
+                                                ? AppTheme.surfaceBg
+                                                : isCash
+                                                    ? AppTheme.primaryLight
+                                                    : AppTheme.dangerBg,
                                             borderRadius:
                                                 BorderRadius.circular(12),
                                           ),
                                           child: Icon(
-                                            isCash
-                                                ? Icons.payments_outlined
-                                                : Icons.menu_book_outlined,
-                                            color: isCash
-                                                ? AppTheme.primaryGreen
-                                                : AppTheme.dangerFg,
+                                            isVoided
+                                                ? Icons.block_rounded
+                                                : isCash
+                                                    ? Icons.payments_outlined
+                                                    : Icons.menu_book_outlined,
+                                            color: isVoided
+                                                ? AppTheme.textSecondary
+                                                : isCash
+                                                    ? AppTheme.primaryGreen
+                                                    : AppTheme.dangerFg,
                                             size: 22,
                                           ),
                                         ),
@@ -340,13 +372,19 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                s.billNumber,
+                                                sale.billNumber,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontWeight: FontWeight.w700,
                                                   fontSize: 14,
-                                                  color: AppTheme.textPrimary,
+                                                  decoration: isVoided
+                                                      ? TextDecoration
+                                                          .lineThrough
+                                                      : null,
+                                                  color: isVoided
+                                                      ? AppTheme.textSecondary
+                                                      : AppTheme.textPrimary,
                                                 ),
                                               ),
                                               const SizedBox(height: 3),
@@ -357,7 +395,8 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                                     WrapCrossAlignment.center,
                                                 children: [
                                                   Text(
-                                                    dateFmt.format(s.createdAt),
+                                                    dateFmt
+                                                        .format(sale.createdAt),
                                                     style: const TextStyle(
                                                       fontSize: 12,
                                                       color: AppTheme
@@ -376,9 +415,9 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                                             AppTheme.dangerFg,
                                                       ),
                                                     ),
-                                                  if (s.discount > 0)
+                                                  if (sale.discount > 0)
                                                     Text(
-                                                      '• -${CurrencyFormatter.format(s.discount)}',
+                                                      '• -${CurrencyFormatter.format(sale.discount)}',
                                                       style: const TextStyle(
                                                         fontSize: 11.5,
                                                         fontWeight:
@@ -399,14 +438,19 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                           children: [
                                             Text(
                                               CurrencyFormatter.format(
-                                                s.totalAmount,
+                                                sale.totalAmount,
                                               ),
                                               style: TextStyle(
                                                 fontWeight: FontWeight.w800,
                                                 fontSize: 14.5,
-                                                color: isCash
-                                                    ? AppTheme.primaryGreen
-                                                    : AppTheme.dangerFg,
+                                                decoration: isVoided
+                                                    ? TextDecoration.lineThrough
+                                                    : null,
+                                                color: isVoided
+                                                    ? AppTheme.textSecondary
+                                                    : isCash
+                                                        ? AppTheme.primaryGreen
+                                                        : AppTheme.dangerFg,
                                                 fontFeatures: const [
                                                   FontFeature.tabularFigures(),
                                                 ],
@@ -420,20 +464,28 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                                 vertical: 2,
                                               ),
                                               decoration: BoxDecoration(
-                                                color: isCash
-                                                    ? AppTheme.primaryLight
-                                                    : AppTheme.dangerBg,
+                                                color: isVoided
+                                                    ? AppTheme.dangerBg
+                                                    : isCash
+                                                        ? AppTheme.primaryLight
+                                                        : AppTheme.dangerBg,
                                                 borderRadius:
                                                     BorderRadius.circular(6),
                                               ),
                                               child: Text(
-                                                isCash ? 'CASH' : 'CREDIT',
+                                                isVoided
+                                                    ? 'VOIDED'
+                                                    : isCash
+                                                        ? 'CASH'
+                                                        : 'CREDIT',
                                                 style: TextStyle(
                                                   fontSize: 10,
                                                   fontWeight: FontWeight.w800,
-                                                  color: isCash
-                                                      ? AppTheme.primaryDark
-                                                      : AppTheme.dangerFg,
+                                                  color: isVoided
+                                                      ? AppTheme.dangerFg
+                                                      : isCash
+                                                          ? AppTheme.primaryDark
+                                                          : AppTheme.dangerFg,
                                                 ),
                                               ),
                                             ),

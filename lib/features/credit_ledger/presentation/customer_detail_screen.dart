@@ -12,6 +12,7 @@ import '../../../core/utils/whatsapp_helper.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../billing/presentation/widgets/bill_receipt_dialog.dart';
 import '../../billing/providers/cart_provider.dart';
+import '../../reports/presentation/bill_void_helper.dart';
 import '../../reports/providers/reports_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
 import '../providers/credit_provider.dart';
@@ -305,6 +306,15 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
         paymentMethod: sale.paymentMethod,
         customerName: customerName,
         isHistoryView: true,
+        status: sale.status,
+        onVoidBill: sale.status == 'completed'
+            ? () => BillVoidHelper.confirmAndVoidSale(
+                  context,
+                  ref,
+                  sale: sale,
+                  customerName: customerName,
+                )
+            : null,
       ),
     );
   }
@@ -344,7 +354,9 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
     final sales = salesAsync.asData?.value ?? const <Sale>[];
     final payments = paymentsAsync.asData?.value ?? const <CreditPayment>[];
 
-    final totalBilled = sales.fold(0.0, (sum, e) => sum + e.totalAmount);
+    final activeSales =
+        sales.where((sale) => sale.status == 'completed').toList();
+    final totalBilled = activeSales.fold(0.0, (sum, e) => sum + e.totalAmount);
     final totalPaid = payments.fold(0.0, (sum, e) => sum + e.amount);
 
     final timeline = <_StatementEntry>[
@@ -487,7 +499,7 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
                     _HeroPill(
                       icon: Icons.receipt_long_rounded,
                       label:
-                          '${sales.length} ${s.t('Bills', 'බිල්')} • ${CurrencyFormatter.format(totalBilled)}',
+                          '${activeSales.length} ${s.t('Bills', 'බිල්')} • ${CurrencyFormatter.format(totalBilled)}',
                     ),
                     _HeroPill(
                       icon: Icons.payments_outlined,
@@ -672,6 +684,7 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
             ...timeline.map((entry) {
               if (entry.isSale) {
                 final sale = entry.sale!;
+                final isVoided = sale.status == 'voided';
                 final unpaid = (sale.totalAmount - sale.paidAmount)
                     .clamp(0.0, double.infinity);
                 return Padding(
@@ -688,12 +701,18 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
                               width: 42,
                               height: 42,
                               decoration: BoxDecoration(
-                                color: AppTheme.dangerBg,
+                                color: isVoided
+                                    ? AppTheme.surfaceBg
+                                    : AppTheme.dangerBg,
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Icon(
-                                Icons.receipt_long_rounded,
-                                color: AppTheme.dangerFg,
+                              child: Icon(
+                                isVoided
+                                    ? Icons.block_rounded
+                                    : Icons.receipt_long_rounded,
+                                color: isVoided
+                                    ? AppTheme.textSecondary
+                                    : AppTheme.dangerFg,
                                 size: 20,
                               ),
                             ),
@@ -703,13 +722,18 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '${s.t('Credit Bill', 'ණය බිල')} • ${sale.billNumber}',
+                                    '${isVoided ? s.t('Voided Bill', 'අවලංගු බිල') : s.t('Credit Bill', 'ණය බිල')} • ${sale.billNumber}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
-                                      color: AppTheme.textPrimary,
+                                      decoration: isVoided
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                      color: isVoided
+                                          ? AppTheme.textSecondary
+                                          : AppTheme.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
@@ -729,20 +753,31 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
                               children: [
                                 Text(
                                   '+ ${CurrencyFormatter.format(unpaid > 0 ? unpaid : sale.totalAmount)}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w800,
-                                    color: AppTheme.dangerFg,
-                                    fontFeatures: [FontFeature.tabularFigures()],
+                                    decoration: isVoided
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                    color: isVoided
+                                        ? AppTheme.textSecondary
+                                        : AppTheme.dangerFg,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  s.t('View Bill ›', 'බිල බලන්න ›'),
-                                  style: const TextStyle(
+                                  isVoided
+                                      ? 'VOIDED'
+                                      : s.t('View Bill ›', 'බිල බලන්න ›'),
+                                  style: TextStyle(
                                     fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.textSecondary,
+                                    fontWeight: FontWeight.w700,
+                                    color: isVoided
+                                        ? AppTheme.dangerFg
+                                        : AppTheme.textSecondary,
                                   ),
                                 ),
                               ],

@@ -21,6 +21,8 @@ class BillReceiptDialog extends StatefulWidget {
   final String? customerName;
   final bool printed;
   final bool isHistoryView;
+  final String status;
+  final Future<bool> Function()? onVoidBill;
 
   const BillReceiptDialog({
     super.key,
@@ -36,6 +38,8 @@ class BillReceiptDialog extends StatefulWidget {
     this.customerName,
     this.printed = false,
     this.isHistoryView = false,
+    this.status = 'completed',
+    this.onVoidBill,
   });
 
   @override
@@ -121,6 +125,7 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
   @override
   Widget build(BuildContext context) {
     final isCash = widget.paymentMethod == 'cash';
+    final isVoided = widget.status == 'voided';
     final balance = isCash ? (widget.paidAmount - widget.totalAmount) : 0.0;
     final dateStr = DateFormat('yyyy-MM-dd hh:mm a').format(widget.createdAt);
     final shop = widget.shopSettings;
@@ -137,12 +142,12 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: AppTheme.primaryLight,
+              color: isVoided ? AppTheme.dangerBg : AppTheme.primaryLight,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
-              Icons.receipt_long_rounded,
-              color: AppTheme.primaryGreen,
+            child: Icon(
+              isVoided ? Icons.block_rounded : Icons.receipt_long_rounded,
+              color: isVoided ? AppTheme.dangerFg : AppTheme.primaryGreen,
               size: 22,
             ),
           ),
@@ -152,11 +157,13 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.isHistoryView
-                      ? 'Past Bill Receipt'
-                      : widget.printed
-                          ? 'Bill Saved & Printed'
-                          : 'Bill Receipt',
+                  isVoided
+                      ? 'Voided / Refunded Bill'
+                      : widget.isHistoryView
+                          ? 'Past Bill Receipt'
+                          : widget.printed
+                              ? 'Bill Saved & Printed'
+                              : 'Bill Receipt',
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -164,10 +171,14 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
                   ),
                 ),
                 Text(
-                  isCash ? 'Cash Sale' : 'Credit Sale (ණයට)',
+                  isVoided
+                      ? 'VOIDED • ${isCash ? 'Cash Sale' : 'Credit Sale'}'
+                      : (isCash ? 'Cash Sale' : 'Credit Sale (ණයට)'),
                   style: TextStyle(
                     fontSize: 12,
-                    color: isCash ? AppTheme.primaryGreen : AppTheme.dangerFg,
+                    color: (isVoided || !isCash)
+                        ? AppTheme.dangerFg
+                        : AppTheme.primaryGreen,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -203,6 +214,32 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (isVoided) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.dangerBg,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppTheme.dangerFg.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: const Text(
+                        'VOIDED / REFUNDED',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                          color: AppTheme.dangerFg,
+                        ),
+                      ),
+                    ),
+                  ],
                   // Shop Header
                   if (logoBytes != null) ...[
                     Center(
@@ -430,34 +467,62 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
         ),
       ),
       actions: [
-        Row(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _printing ? null : _handlePrint,
-                icon: _printing
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.print_rounded, size: 18),
-                label: Text(
-                  _printing
-                      ? 'Printing...'
-                      : widget.isHistoryView
-                          ? 'Reprint'
-                          : 'Print Bill',
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _printing ? null : _handlePrint,
+                    icon: _printing
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.print_rounded, size: 18),
+                    label: Text(
+                      _printing
+                          ? 'Printing...'
+                          : widget.isHistoryView
+                              ? 'Reprint'
+                              : 'Print Bill',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(widget.isHistoryView ? 'Close' : 'Done'),
+                  ),
+                ),
+              ],
+            ),
+            if (widget.isHistoryView &&
+                !isVoided &&
+                widget.onVoidBill != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.dangerFg,
+                  side: const BorderSide(color: AppTheme.dangerFg),
+                ),
+                onPressed: () async {
+                  final voided = await widget.onVoidBill!();
+                  if (voided && context.mounted) {
+                    Navigator.pop(context);
+                  }
+                },
+                icon: const Icon(Icons.undo_rounded, size: 18),
+                label: const Text(
+                  'Void / Refund Bill',
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(widget.isHistoryView ? 'Close' : 'Done'),
-              ),
-            ),
+            ],
           ],
         ),
       ],

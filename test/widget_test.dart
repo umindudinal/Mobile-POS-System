@@ -118,22 +118,56 @@ void main() {
     expect(find.text('ණය පොත'), findsOneWidget);
     expect(find.text('Reports'), findsOneWidget);
 
-    // Open Shop Settings via top AppBar gear icon
+    // Open Settings Hub via top AppBar gear icon
     await tester.tap(find.byTooltip('Shop Settings'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Shop Settings (කඩේ විස්තර)'), findsOneWidget);
+    expect(find.text('Settings (සැකසුම්)'), findsOneWidget);
     expect(find.text('owner@grocery.lk'), findsOneWidget);
-    expect(find.text('Sign Out'), findsOneWidget);
-    expect(find.text('POS App PIN Lock (Auto-Lock)'), findsOneWidget);
-    expect(find.text('Cloud Backup & Phone Restore'), findsOneWidget);
-    expect(find.text('3 items waiting to backup'), findsOneWidget);
+    expect(find.text('Shop Profile'), findsOneWidget);
+    expect(find.text('General & Printer'), findsOneWidget);
+    expect(find.text('Security & Privacy'), findsOneWidget);
+    expect(find.text('PIN OFF'), findsOneWidget);
+    expect(find.text('Cloud Backup & Data'), findsOneWidget);
+    expect(find.text('3 pending'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView).last, const Offset(0, -800));
+    // 1. Navigate to Shop Profile -> Live Receipt Preview
+    await tester.tap(find.text('Shop Profile'));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -800));
+    expect(find.text('Shop Profile (කඩේ විස්තර)'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.text('Live Receipt Preview'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // 2. Navigate to Security & Privacy
+    await tester.tap(find.text('Security & Privacy'));
+    await tester.pumpAndSettle();
+    expect(find.text('POS App PIN Lock (Auto-Lock)'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // 3. Navigate to Cloud Backup & Data
+    await tester.tap(find.text('Cloud Backup & Data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cloud Backup & Phone Restore'), findsOneWidget);
+    expect(find.text('3 items waiting to backup'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // 4. Navigate to General & Printer
+    await tester.tap(find.text('General & Printer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thermal Paper Size'), findsOneWidget);
+    expect(find.text('Auto-Print on Checkout'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // 5. Scroll down on Settings Hub to verify Account Sign Out tile
+    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign Out'), findsOneWidget);
   });
 
   test('CartNotifier blocks quantities above available stock', () {

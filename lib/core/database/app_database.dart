@@ -4,14 +4,12 @@ import 'connection/connection.dart';
 import 'daos/customers_dao.dart';
 import 'daos/products_dao.dart';
 import 'daos/sales_dao.dart';
-import 'daos/staff_dao.dart';
 import 'tables/categories_table.dart';
 import 'tables/credit_payments_table.dart';
 import 'tables/customers_table.dart';
 import 'tables/products_table.dart';
 import 'tables/sale_items_table.dart';
 import 'tables/sales_table.dart';
-import 'tables/staff_members_table.dart';
 
 part 'app_database.g.dart';
 
@@ -23,15 +21,14 @@ part 'app_database.g.dart';
     Sales,
     SaleItems,
     CreditPayments,
-    StaffMembers,
   ],
-  daos: [ProductsDao, SalesDao, CustomersDao, StaffDao],
+  daos: [ProductsDao, SalesDao, CustomersDao],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(openAppDatabaseConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 1;
 
   @override
   MigrationStrategy get migration {
@@ -40,11 +37,9 @@ class AppDatabase extends _$AppDatabase {
         await m.createAll();
       },
       onUpgrade: (Migrator m, int from, int to) async {
-        if (from < 2) {
-          await m.createTable(staffMembers);
-          await m.addColumn(sales, sales.cashierId);
-          await m.addColumn(sales, sales.cashierName);
-        }
+        // Safely migrate back from an earlier local v2 DB (which had the
+        // temporary staff_members table) without losing any shop data.
+        await customStatement('DROP TABLE IF EXISTS staff_members');
       },
       beforeOpen: (details) async {
         await customStatement('PRAGMA foreign_keys = ON');

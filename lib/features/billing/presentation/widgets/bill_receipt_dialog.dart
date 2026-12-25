@@ -22,7 +22,6 @@ class BillReceiptDialog extends StatefulWidget {
   final String paymentMethod;
   final String? customerName;
   final String? customerPhone;
-  final String? cashierName;
   final bool printed;
   final bool isHistoryView;
   final bool isSinhala;
@@ -42,7 +41,6 @@ class BillReceiptDialog extends StatefulWidget {
     required this.paymentMethod,
     this.customerName,
     this.customerPhone,
-    this.cashierName,
     this.printed = false,
     this.isHistoryView = false,
     this.isSinhala = false,
@@ -89,7 +87,6 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
       totalAmount: widget.totalAmount,
       paidAmount: widget.paidAmount,
       customerName: widget.customerName,
-      cashierName: widget.cashierName,
       status: widget.status,
       footerMessage: shop.receiptFooter,
       isSinhala: widget.isSinhala,
@@ -160,7 +157,6 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
         billNumber: widget.billNumber,
         createdAt: widget.createdAt,
         customerName: widget.customerName,
-        cashierName: widget.cashierName,
         items: widget.items,
         subtotal: widget.subtotal,
         discount: widget.discount,
@@ -189,7 +185,6 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
       footerMessage: shop.receiptFooter,
       paperWidthMm: shop.paperWidthMm,
       customerName: widget.customerName,
-      cashierName: widget.cashierName,
       logoBase64: shop.logoBase64,
     );
   }
@@ -395,9 +390,6 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
                   Text('Bill: ${widget.billNumber}'),
                   Text('Date: $dateStr'),
                   Text('Pay : ${widget.paymentMethod.toUpperCase()}'),
-                  if (widget.cashierName != null &&
-                      widget.cashierName!.isNotEmpty)
-                    Text('Staff: ${widget.cashierName}'),
                   if (widget.customerName != null &&
                       widget.customerName!.isNotEmpty)
                     Text('Cust: ${widget.customerName}'),

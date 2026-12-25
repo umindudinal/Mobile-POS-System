@@ -14,7 +14,6 @@ import '../../../core/utils/scale_barcode_parser.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/offline_banner.dart';
 import '../../../shared/widgets/owner_lock_gate.dart';
-import '../../../shared/widgets/pin_pad_dialog.dart';
 import '../../credit_ledger/presentation/customers_screen.dart';
 import '../../credit_ledger/providers/credit_provider.dart';
 import '../../products/presentation/add_edit_product_screen.dart';
@@ -23,9 +22,7 @@ import '../../products/providers/product_list_provider.dart';
 import '../../reports/providers/reports_provider.dart';
 import '../../settings/presentation/printer_setup_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
-import '../../settings/providers/owner_pin_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
-import '../../settings/providers/staff_cashiers_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/checkout_provider.dart';
 import '../providers/held_bills_provider.dart';
@@ -59,17 +56,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   Future<void> _loadSampleProducts() async {
     if (_isSeeding) return;
-    if (ref.read(ownerPinProvider).isCashierRestricted) {
-      final unlocked = await PinPadDialog.showVerify(
-        context,
-        ref,
-        title: ref.read(appStringsProvider).t(
-              'Owner PIN Required',
-              'Owner PIN අවශ්‍යයි',
-            ),
-      );
-      if (!unlocked || !mounted) return;
-    }
     setState(() => _isSeeding = true);
     try {
       final db = ref.read(appDatabaseProvider);
@@ -359,7 +345,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         paymentMethod: completed.paymentMethod,
         customerName: completed.customerName,
         customerPhone: completed.customerPhone,
-        cashierName: completed.cashierName,
         isSinhala: ref.read(appStringsProvider).isSi,
         printed: completed.printed,
       ),
@@ -1383,7 +1368,6 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         _ => totalToPrint,
       };
 
-      final operatorName = ref.read(activeOperatorNameProvider);
       final billNo = await ref.read(checkoutProvider.notifier).checkout(
             paymentMethod: _paymentMethod,
             paidAmount: paidAmount,
@@ -1415,7 +1399,6 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
             shopAddress: shopSettings.shopAddress,
             shopPhone: shopSettings.shopPhone,
             billNumber: billNo,
-            cashierName: operatorName,
             items: itemsToPrint,
             subtotal: subtotalToPrint,
             discount: discountToPrint,
@@ -1462,7 +1445,6 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
           paymentMethod: _paymentMethod,
           customerName: selectedCustomerName,
           customerPhone: selectedCustomerPhone,
-          cashierName: operatorName,
           printed: printed,
         ),
       );
@@ -2547,7 +2529,6 @@ class _CompletedBillData {
   final String paymentMethod;
   final String? customerName;
   final String? customerPhone;
-  final String? cashierName;
   final bool printed;
 
   const _CompletedBillData({
@@ -2563,6 +2544,5 @@ class _CompletedBillData {
     required this.printed,
     this.customerName,
     this.customerPhone,
-    this.cashierName,
   });
 }

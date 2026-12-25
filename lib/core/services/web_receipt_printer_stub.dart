@@ -15,7 +15,6 @@ bool printReceiptInBrowser({
   required String footerMessage,
   required int paperWidthMm,
   String? customerName,
-  String? cashierName,
   String? logoBase64,
 }) {
   return false;

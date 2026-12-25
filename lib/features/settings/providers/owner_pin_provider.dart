@@ -6,38 +6,16 @@ class OwnerPinState {
   final String? pinHash;
   final bool isUnlocked;
   final int autoLockSeconds; // 0 = immediate, 30 (default), 60, 300
-  final bool cashierModeEnabled;
-  final bool isOwnerSessionActive;
-  final bool hasSelectedRole;
 
   const OwnerPinState({
     this.isEnabled = false,
     this.pinHash,
     this.isUnlocked = false,
     this.autoLockSeconds = 30,
-    this.cashierModeEnabled = false,
-    this.isOwnerSessionActive = false,
-    this.hasSelectedRole = false,
   });
 
-  /// True when Whole-App POS PIN lock is enabled (Cashier Mode OFF) and locked.
-  bool get isLocked => isEnabled && !cashierModeEnabled && !isUnlocked;
-
-  /// True when Cashier Mode is enabled and the user must pick Owner or Cashier
-  /// (+ enter PIN) right after login / app start / shift switch.
-  bool get needsRoleSelection =>
-      isEnabled && cashierModeEnabled && !hasSelectedRole;
-
-  /// True when Cashier Mode is active and Owner Mode has not been unlocked.
-  /// Cashiers can bill & view stock/prices, while Cost Price, Profit, Reports,
-  /// Product Editing, and Settings remain locked behind the Owner PIN.
-  bool get isCashierRestricted =>
-      isEnabled && cashierModeEnabled && !isOwnerSessionActive;
-
-  /// True when Cashier Mode is enabled, and the Owner has unlocked full access
-  /// for the current session.
-  bool get isOwnerUnlockedInCashierMode =>
-      isEnabled && cashierModeEnabled && isOwnerSessionActive;
+  /// True when POS PIN lock is enabled and the current session is locked.
+  bool get isLocked => isEnabled && !isUnlocked;
 
   OwnerPinState copyWith({
     bool? isEnabled,
@@ -45,18 +23,12 @@ class OwnerPinState {
     bool clearHash = false,
     bool? isUnlocked,
     int? autoLockSeconds,
-    bool? cashierModeEnabled,
-    bool? isOwnerSessionActive,
-    bool? hasSelectedRole,
   }) {
     return OwnerPinState(
       isEnabled: isEnabled ?? this.isEnabled,
       pinHash: clearHash ? null : (pinHash ?? this.pinHash),
       isUnlocked: isUnlocked ?? this.isUnlocked,
       autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
-      cashierModeEnabled: cashierModeEnabled ?? this.cashierModeEnabled,
-      isOwnerSessionActive: isOwnerSessionActive ?? this.isOwnerSessionActive,
-      hasSelectedRole: hasSelectedRole ?? this.hasSelectedRole,
     );
   }
 }
@@ -65,7 +37,6 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
   static const _kPinEnabled = 'owner_pin_enabled';
   static const _kPinHash = 'owner_pin_hash_v1';
   static const _kAutoLockSeconds = 'owner_pin_auto_lock_seconds';
-  static const _kCashierMode = 'owner_cashier_mode';
   static const _kSalt = 'grocery_pos_lk_owner_pin_salt_2026';
 
   bool _hasUserModified = false;
@@ -97,25 +68,18 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
       final enabled = prefs.getBool(_kPinEnabled) ?? false;
       final hash = prefs.getString(_kPinHash);
       final timeout = prefs.getInt(_kAutoLockSeconds) ?? 30;
-      final cashierMode = prefs.getBool(_kCashierMode) ?? false;
       if (enabled && hash != null && hash.isNotEmpty) {
         state = OwnerPinState(
           isEnabled: true,
           pinHash: hash,
           isUnlocked: false,
           autoLockSeconds: timeout,
-          cashierModeEnabled: cashierMode,
-          isOwnerSessionActive: false,
-          hasSelectedRole: false,
         );
       } else {
         state = OwnerPinState(
           isEnabled: false,
           isUnlocked: false,
           autoLockSeconds: timeout,
-          cashierModeEnabled: false,
-          isOwnerSessionActive: false,
-          hasSelectedRole: false,
         );
       }
     } catch (_) {}
@@ -128,54 +92,21 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
 
   bool unlockWithPin(String pin) {
     if (verifyPin(pin)) {
-      state = state.copyWith(
-        isUnlocked: true,
-        isOwnerSessionActive: true,
-        hasSelectedRole: true,
-      );
+      state = state.copyWith(isUnlocked: true);
       return true;
     }
     return false;
   }
 
-  /// Completes post-login Role Selection as a Cashier (enters POS in Cashier Mode).
-  void enterCashierSession() {
-    if (!state.isEnabled) return;
-    state = state.copyWith(
-      isUnlocked: false,
-      isOwnerSessionActive: false,
-      hasSelectedRole: true,
-    );
-  }
-
-  /// Drops from Owner Mode back to Cashier Mode (or locks whole POS if Cashier Mode is off).
   void lock() {
     if (!state.isEnabled) return;
-    state = state.copyWith(
-      isUnlocked: false,
-      isOwnerSessionActive: false,
-      hasSelectedRole: state.cashierModeEnabled,
-    );
+    state = state.copyWith(isUnlocked: false);
   }
 
-  /// Returns to the post-login Owner vs Cashier Role Selection screen.
-  void requireRoleSelection() {
-    if (!state.isEnabled) return;
-    state = state.copyWith(
-      isUnlocked: false,
-      isOwnerSessionActive: false,
-      hasSelectedRole: false,
-    );
-  }
-
-  /// Returns true and locks the POS (or returns to Cashier Mode) if
-  /// [backgroundedAt] was at least [OwnerPinState.autoLockSeconds] ago.
+  /// Returns true and locks the POS if [backgroundedAt] was at least
+  /// [OwnerPinState.autoLockSeconds] ago.
   bool lockIfTimedOut(DateTime backgroundedAt, {DateTime? now}) {
-    if (!state.isEnabled) return false;
-    final hasActiveUnlock = state.cashierModeEnabled
-        ? state.isOwnerSessionActive
-        : state.isUnlocked;
-    if (!hasActiveUnlock) return false;
+    if (!state.isEnabled || !state.isUnlocked) return false;
     final elapsed = (now ?? DateTime.now()).difference(backgroundedAt);
     if (elapsed.inSeconds >= state.autoLockSeconds) {
       lock();
@@ -191,27 +122,11 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
       isEnabled: true,
       pinHash: hashed,
       isUnlocked: true,
-      isOwnerSessionActive: true,
-      hasSelectedRole: true,
     );
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_kPinEnabled, true);
       await prefs.setString(_kPinHash, hashed);
-    } catch (_) {}
-  }
-
-  Future<void> setCashierMode(bool enabled) async {
-    if (enabled && !state.isEnabled) return;
-    _hasUserModified = true;
-    state = state.copyWith(
-      cashierModeEnabled: enabled,
-      isOwnerSessionActive: enabled ? true : false,
-      hasSelectedRole: true,
-    );
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_kCashierMode, enabled);
     } catch (_) {}
   }
 
@@ -230,15 +145,11 @@ class OwnerPinNotifier extends StateNotifier<OwnerPinState> {
       isEnabled: false,
       clearHash: true,
       isUnlocked: false,
-      cashierModeEnabled: false,
-      isOwnerSessionActive: false,
-      hasSelectedRole: false,
     );
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_kPinEnabled, false);
       await prefs.remove(_kPinHash);
-      await prefs.remove(_kCashierMode);
     } catch (_) {}
   }
 }

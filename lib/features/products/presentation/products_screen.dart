@@ -9,10 +9,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/owner_lock_gate.dart';
-import '../../../shared/widgets/pin_pad_dialog.dart';
 import '../../billing/presentation/barcode_scanner_sheet.dart';
 import '../../reports/providers/reports_provider.dart';
-import '../../settings/providers/owner_pin_provider.dart';
 import '../providers/categories_provider.dart';
 import '../providers/product_list_provider.dart';
 import 'add_edit_product_screen.dart';
@@ -133,7 +131,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
-    final isCashierRestricted = ref.watch(ownerPinProvider).isCashierRestricted;
     final productsAsync = ref.watch(productsListProvider);
     final categories =
         ref.watch(categoriesListProvider).asData?.value ?? const <Category>[];
@@ -150,40 +147,37 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         title: Text(s.t('Products', 'භාණ්ඩ')),
         actions: [
           const OwnerLockActionButton(),
-          if (!isCashierRestricted)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: TextButton.icon(
-                onPressed: _isSeeding ? null : _loadSampleProducts,
-                icon: _isSeeding
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.auto_awesome_outlined, size: 18),
-                label: Text(s.t('Sample Items', 'නියැදි භාණ්ඩ')),
-              ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: TextButton.icon(
+              onPressed: _isSeeding ? null : _loadSampleProducts,
+              icon: _isSeeding
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.auto_awesome_outlined, size: 18),
+              label: Text(s.t('Sample Items', 'නියැදි භාණ්ඩ')),
             ),
+          ),
         ],
       ),
-      floatingActionButton: isCashierRestricted
-          ? null
-          : FloatingActionButton.extended(
-              heroTag: 'products_fab',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AddEditProductScreen(
-                      initialCategoryId: activeCategoryId,
-                    ),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.add_rounded),
-              label: Text(s.t('Add Product', 'භාණ්ඩයක් එකතු කරන්න')),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'products_fab',
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => AddEditProductScreen(
+                initialCategoryId: activeCategoryId,
+              ),
             ),
+          );
+        },
+        icon: const Icon(Icons.add_rounded),
+        label: Text(s.t('Add Product', 'භාණ්ඩයක් එකතු කරන්න')),
+      ),
       body: productsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
@@ -220,67 +214,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
           return Column(
             children: [
-              if (isCashierRestricted)
-                Container(
-                  width: double.infinity,
-                  color: AppTheme.warningBg,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.badge_outlined,
-                        size: 18,
-                        color: AppTheme.warningFg,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          s.t(
-                            'Cashier Mode — Price & stock view only. Cost & profit hidden.',
-                            'Cashier Mode — මිල සහ තොග බැලීමට පමණයි. ගත්ත මිල සහ ලාභය සඟවා ඇත.',
-                          ),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.warningFg,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      TextButton(
-                        onPressed: () {
-                          PinPadDialog.showVerify(
-                            context,
-                            ref,
-                            title: s.t(
-                              'Unlock Owner Mode',
-                              'Owner Mode විවෘත කරන්න',
-                            ),
-                          );
-                        },
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppTheme.warningFg,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: Text(
-                          s.t('Unlock', 'විවෘත කරන්න'),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               Container(
                 color: Colors.white,
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
@@ -401,9 +334,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                             return Padding(
                               padding: const EdgeInsets.only(left: 6),
                               child: GestureDetector(
-                                onLongPress: isCashierRestricted
-                                    ? null
-                                    : () => _confirmDeleteCategory(cat),
+                                onLongPress: () => _confirmDeleteCategory(cat),
                                 child: ChoiceChip(
                                   label: Text(cat.name),
                                   selected: selected,
@@ -424,27 +355,26 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                               ),
                             );
                           }),
-                          if (!isCashierRestricted)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 6),
-                              child: ActionChip(
-                                avatar: const Icon(
-                                  Icons.add_rounded,
-                                  size: 16,
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: ActionChip(
+                              avatar: const Icon(
+                                Icons.add_rounded,
+                                size: 16,
+                                color: AppTheme.primaryGreen,
+                              ),
+                              label: const Text(
+                                'Category',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
                                   color: AppTheme.primaryGreen,
                                 ),
-                                label: const Text(
-                                  'Category',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.primaryGreen,
-                                  ),
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                onPressed: _addCategory,
                               ),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _addCategory,
                             ),
+                          ),
                         ],
                       ),
                     ),
@@ -505,24 +435,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                     : null,
                                 formattedStock:
                                     '${_formatQty(p.stockQty, p.unit)} ${p.unit}',
-                                showProfit: !isCashierRestricted,
-                                onTap: () async {
-                                  if (isCashierRestricted) {
-                                    final unlocked =
-                                        await PinPadDialog.showVerify(
-                                      context,
-                                      ref,
-                                      title: s.t(
-                                        'Owner PIN Required',
-                                        'Owner PIN අවශ්‍යයි',
-                                      ),
-                                      subtitle: s.t(
-                                        'Enter Owner PIN to edit "${p.name}" and view cost price',
-                                        '"${p.name}" සංස්කරණය කිරීමට සහ ගත්ත මිල බැලීමට Owner PIN එක ඇතුළත් කරන්න',
-                                      ),
-                                    );
-                                    if (!unlocked || !context.mounted) return;
-                                  }
+                                onTap: () {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
@@ -610,14 +523,12 @@ class _ProductListCard extends StatelessWidget {
   final Product product;
   final String? categoryName;
   final String formattedStock;
-  final bool showProfit;
   final VoidCallback onTap;
 
   const _ProductListCard({
     required this.product,
     this.categoryName,
     required this.formattedStock,
-    this.showProfit = true,
     required this.onTap,
   });
 
@@ -692,7 +603,7 @@ class _ProductListCard extends StatelessWidget {
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
-                        if (showProfit && product.costPrice > 0)
+                        if (product.costPrice > 0)
                           Text(
                             '• +${CurrencyFormatter.format(profit)}',
                             style: TextStyle(
@@ -780,11 +691,9 @@ class _ProductListCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Icon(
-                    showProfit
-                        ? Icons.chevron_right_rounded
-                        : Icons.lock_outline_rounded,
-                    size: showProfit ? 18 : 15,
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
                     color: AppTheme.textSecondary,
                   ),
                 ],

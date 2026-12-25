@@ -8,12 +8,10 @@ import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/owner_pin_provider.dart';
 import '../providers/shop_settings_provider.dart';
-import '../providers/staff_cashiers_provider.dart';
 import 'cloud_backup_settings_screen.dart';
 import 'general_printer_settings_screen.dart';
 import 'security_settings_screen.dart';
 import 'shop_profile_settings_screen.dart';
-import 'staff_management_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -84,8 +82,6 @@ class SettingsScreen extends ConsumerWidget {
     final authUser = ref.watch(currentAuthUserProvider);
     final settings = ref.watch(shopSettingsProvider);
     final pinState = ref.watch(ownerPinProvider);
-    final staffState = ref.watch(staffCashiersProvider);
-    final activeCashierCount = staffState.activeCashiers.length;
     final isOnline = ref.watch(isOnlineProvider);
     final syncStatus = ref.watch(syncStatusProvider).asData?.value;
     final logoBytes = settings.logoBytes;
@@ -107,19 +103,13 @@ class SettingsScreen extends ConsumerWidget {
             ? AppTheme.warningFg
             : AppTheme.primaryDark;
 
-    return OwnerLockGate(
-      screenTitle: s.settingsTitle,
-      lockedDescription: s.t(
-        'Shop settings, security PIN, cloud backup, and account options are restricted to the Owner.',
-        'කඩේ සැකසුම්, Security PIN, Cloud Backup සහ ගිණුම් විස්තර අයිතිකරුට පමණක් සීමා වේ.',
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.settingsTitle),
+        actions: const [
+          OwnerLockActionButton(),
+        ],
       ),
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(s.settingsTitle),
-          actions: const [
-            OwnerLockActionButton(),
-          ],
-        ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
@@ -283,62 +273,21 @@ class SettingsScreen extends ConsumerWidget {
                       : AppTheme.textSecondary,
                   title: s.securityPrivacyTitle,
                   subtitle: s.t(
-                    'Cashier Mode, Owner PIN lock, auto-lock & data privacy',
-                    'Cashier Mode, Owner PIN Lock, Auto-Lock සහ දත්ත ආරක්ෂාව',
+                    'POS App PIN lock, auto-lock timer & data privacy',
+                    'POS App PIN Lock, Auto-Lock Timer සහ දත්ත ආරක්ෂාව',
                   ),
-                  badgeLabel: pinState.isEnabled
-                      ? (pinState.cashierModeEnabled ? 'Cashier ON' : 'PIN ON')
-                      : 'PIN OFF',
+                  badgeLabel: pinState.isEnabled ? 'PIN ON' : 'PIN OFF',
                   badgeBg: pinState.isEnabled
-                      ? (pinState.cashierModeEnabled
-                          ? AppTheme.warningBg
-                          : AppTheme.primaryLight)
+                      ? AppTheme.primaryLight
                       : AppTheme.surfaceBg,
                   badgeFg: pinState.isEnabled
-                      ? (pinState.cashierModeEnabled
-                          ? AppTheme.warningFg
-                          : AppTheme.primaryDark)
-                      : AppTheme.textSecondary,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const SecuritySettingsScreen(),
-                      ),
-                    );
-                  },
-                ),
-                const Divider(height: 1, indent: 68),
-                _SettingsMenuTile(
-                  icon: Icons.groups_2_rounded,
-                  iconBg: activeCashierCount > 0
-                      ? AppTheme.primaryLight
-                      : AppTheme.surfaceBg,
-                  iconColor: activeCashierCount > 0
-                      ? AppTheme.primaryGreen
-                      : AppTheme.textSecondary,
-                  title: s.t('Staff & Cashiers', 'සේවකයින් (Cashiers)'),
-                  subtitle: s.t(
-                    'Add cashiers with individual 4-digit PINs & track sales per cashier',
-                    'වෙන වෙනම 4-digit PIN සහිත Cashiers ලා එකතු කර බිල් පාලනය කරන්න',
-                  ),
-                  badgeLabel: activeCashierCount > 0
-                      ? s.t(
-                          '$activeCashierCount Active',
-                          '$activeCashierCount සක්‍රීයයි',
-                        )
-                      : s.t('Add Staff', 'එකතු කරන්න'),
-                  badgeBg: activeCashierCount > 0
-                      ? AppTheme.primaryLight
-                      : AppTheme.surfaceBg,
-                  badgeFg: activeCashierCount > 0
                       ? AppTheme.primaryDark
                       : AppTheme.textSecondary,
                   onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const StaffManagementScreen(),
+                        builder: (_) => const SecuritySettingsScreen(),
                       ),
                     );
                   },
@@ -433,7 +382,6 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
         ],
-      ),
       ),
     );
   }

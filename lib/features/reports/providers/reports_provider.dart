@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
-import '../../settings/providers/staff_cashiers_provider.dart';
 
 enum ReportPeriod { today, week, month, custom }
 
@@ -97,24 +96,6 @@ class TopProductSummary {
   });
 }
 
-class CashierSalesSummary {
-  final String cashierName;
-  final int billCount;
-  final double totalSales;
-  final double cashSales;
-  final double digitalSales;
-  final double creditSales;
-
-  const CashierSalesSummary({
-    required this.cashierName,
-    required this.billCount,
-    required this.totalSales,
-    this.cashSales = 0.0,
-    this.digitalSales = 0.0,
-    this.creditSales = 0.0,
-  });
-}
-
 class DailyReportData {
   final double totalSales;
   final double totalProfit;
@@ -129,7 +110,6 @@ class DailyReportData {
   final double totalDiscounts;
   final int voidedBillCount;
   final List<TopProductSummary> topProducts;
-  final List<CashierSalesSummary> cashierBreakdown;
 
   const DailyReportData({
     required this.totalSales,
@@ -145,7 +125,6 @@ class DailyReportData {
     this.totalDiscounts = 0.0,
     this.voidedBillCount = 0,
     this.topProducts = const [],
-    this.cashierBreakdown = const [],
   });
 
   /// Expected physical cash in drawer = Cash Sales (+ partial credit cash) + Credit Payments Collected.
@@ -159,7 +138,6 @@ final dailyReportProvider =
     FutureProvider.autoDispose<DailyReportData>((ref) async {
   final db = ref.watch(appDatabaseProvider);
   final filter = ref.watch(reportFilterProvider);
-  final saleCashierMap = ref.watch(saleCashierLogProvider);
 
   // 1. Fetch all sales in selected period
   final periodSales = await (db.select(db.sales)
@@ -177,13 +155,6 @@ final dailyReportProvider =
   int completedCount = 0;
   int voidedCount = 0;
   final completedSaleIds = <String>[];
-  final cashierAgg = <String, ({
-    int bills,
-    double total,
-    double cash,
-    double digital,
-    double credit,
-  })>{};
 
   for (final s in periodSales) {
     if (s.status != 'completed') {
@@ -198,64 +169,19 @@ final dailyReportProvider =
     final paidClamped = s.paidAmount.clamp(0.0, s.totalAmount);
     final unpaid = (s.totalAmount - paidClamped).clamp(0.0, double.infinity);
 
-    double saleCash = 0.0;
-    double saleDigital = 0.0;
-    double saleCredit = 0.0;
-
     switch (s.paymentMethod) {
       case 'cash':
-        saleCash = s.totalAmount;
         cashSales += s.totalAmount;
       case 'card':
-        saleDigital = s.totalAmount;
         cardSales += s.totalAmount;
       case 'qr':
-        saleDigital = s.totalAmount;
         qrSales += s.totalAmount;
       default:
         // Credit sale (full or partial cash upfront)
-        saleCash = paidClamped;
-        saleCredit = unpaid;
         cashSales += paidClamped;
         creditSales += unpaid;
     }
-
-    final staffName = (s.cashierName != null && s.cashierName!.trim().isNotEmpty)
-        ? s.cashierName!.trim()
-        : (saleCashierMap[s.id] ?? 'Owner');
-    final prev = cashierAgg[staffName];
-    if (prev == null) {
-      cashierAgg[staffName] = (
-        bills: 1,
-        total: s.totalAmount,
-        cash: saleCash,
-        digital: saleDigital,
-        credit: saleCredit,
-      );
-    } else {
-      cashierAgg[staffName] = (
-        bills: prev.bills + 1,
-        total: prev.total + s.totalAmount,
-        cash: prev.cash + saleCash,
-        digital: prev.digital + saleDigital,
-        credit: prev.credit + saleCredit,
-      );
-    }
   }
-
-  final cashierBreakdown = cashierAgg.entries
-      .map(
-        (e) => CashierSalesSummary(
-          cashierName: e.key,
-          billCount: e.value.bills,
-          totalSales: e.value.total,
-          cashSales: e.value.cash,
-          digitalSales: e.value.digital,
-          creditSales: e.value.credit,
-        ),
-      )
-      .toList()
-    ..sort((a, b) => b.totalSales.compareTo(a.totalSales));
 
   // 2. Fetch credit payments collected during selected period
   final periodPayments = await (db.select(db.creditPayments)
@@ -353,7 +279,6 @@ final dailyReportProvider =
     totalDiscounts: totalDiscounts,
     voidedBillCount: voidedCount,
     topProducts: topProducts,
-    cashierBreakdown: cashierBreakdown,
   );
 });
 

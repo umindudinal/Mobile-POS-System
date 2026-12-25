@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/l10n/app_language_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/settings/providers/owner_pin_provider.dart';
@@ -12,25 +11,18 @@ class PinPadDialog {
     BuildContext context,
     WidgetRef ref, {
     String title = 'Owner PIN',
-    String? subtitle,
+    String subtitle = 'ඉදිරියට යාමට 4-digit Owner PIN එක ඇතුළත් කරන්න',
     bool unlockSession = true,
   }) async {
     final pinState = ref.read(ownerPinProvider);
     if (!pinState.isEnabled) return true;
-
-    final s = ref.read(appStringsProvider);
-    final effectiveSubtitle = subtitle ??
-        s.t(
-          'Enter your 4-digit Owner PIN to continue',
-          'ඉදිරියට යාමට 4-digit Owner PIN එක ඇතුළත් කරන්න',
-        );
 
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: true,
       builder: (_) => _VerifyPinDialog(
         title: title,
-        subtitle: effectiveSubtitle,
+        subtitle: subtitle,
         unlockSession: unlockSession,
       ),
     );
@@ -84,12 +76,8 @@ class _VerifyPinDialogState extends ConsumerState<_VerifyPinDialog> {
       if (ok) {
         Navigator.pop(context, true);
       } else {
-        final s = ref.read(appStringsProvider);
         setState(() {
-          _error = s.t(
-            'Incorrect PIN. Please try again.',
-            'PIN එක වැරදියි. නැවත උත්සාහ කරන්න.',
-          );
+          _error = 'PIN එක වැරදියි. නැවත උත්සාහ කරන්න.';
           _pin = '';
         });
       }

@@ -13,7 +13,6 @@ class SyncSummary {
   final int sales;
   final int saleItems;
   final int creditPayments;
-  final int staffMembers;
 
   const SyncSummary({
     this.categories = 0,
@@ -22,17 +21,10 @@ class SyncSummary {
     this.sales = 0,
     this.saleItems = 0,
     this.creditPayments = 0,
-    this.staffMembers = 0,
   });
 
   int get totalCount =>
-      categories +
-      products +
-      customers +
-      sales +
-      saleItems +
-      creditPayments +
-      staffMembers;
+      categories + products + customers + sales + saleItems + creditPayments;
 
   String get shortSummary {
     if (totalCount == 0) return 'All data is already up to date.';
@@ -42,7 +34,6 @@ class SyncSummary {
     if (sales > 0) parts.add('$sales bills');
     if (creditPayments > 0) parts.add('$creditPayments payments');
     if (categories > 0) parts.add('$categories categories');
-    if (staffMembers > 0) parts.add('$staffMembers staff');
     if (parts.isEmpty) return '$totalCount records';
     return parts.join(', ');
   }
@@ -100,9 +91,6 @@ class SyncService {
       (_db.select(_db.creditPayments)..where((t) => t.isSynced.equals(false)))
           .get()
           .then((r) => r.length),
-      (_db.select(_db.staffMembers)..where((t) => t.isSynced.equals(false)))
-          .get()
-          .then((r) => r.length),
     ]);
 
     DateTime? lastBackup;
@@ -131,7 +119,6 @@ class SyncService {
       _db.select(_db.sales).get().then((r) => r.length),
       _db.select(_db.saleItems).get().then((r) => r.length),
       _db.select(_db.creditPayments).get().then((r) => r.length),
-      _db.select(_db.staffMembers).get().then((r) => r.length),
     ]);
     return counts.fold<int>(0, (a, b) => a + b);
   }
@@ -146,7 +133,6 @@ class SyncService {
       await _db.delete(_db.products).go();
       await _db.delete(_db.customers).go();
       await _db.delete(_db.categories).go();
-      await _db.delete(_db.staffMembers).go();
     });
 
     try {
@@ -170,7 +156,6 @@ class SyncService {
       final salesCount = await _syncSales(userId, forceAll: forceAll);
       final itemsCount = await _syncSaleItems(userId, forceAll: forceAll);
       final payCount = await _syncCreditPayments(userId, forceAll: forceAll);
-      final staffCount = await _syncStaffMembers(userId, forceAll: forceAll);
 
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -184,7 +169,6 @@ class SyncService {
         sales: salesCount,
         saleItems: itemsCount,
         creditPayments: payCount,
-        staffMembers: staffCount,
       );
     } finally {
       _isBusy = false;
@@ -211,18 +195,6 @@ class SyncService {
         _supabase.from('credit_payments').select().eq('user_id', userId),
       ]);
 
-      // Fetch staff_members safely (graceful fallback if schema migration not yet run)
-      List<Map<String, dynamic>> staffRows = const [];
-      try {
-        final rawStaff = await _supabase
-            .from('staff_members')
-            .select()
-            .eq('user_id', userId);
-        staffRows = List<Map<String, dynamic>>.from(rawStaff as List);
-      } catch (_) {
-        staffRows = const [];
-      }
-
       final catRows = List<Map<String, dynamic>>.from(results[0] as List);
       final prodRows = List<Map<String, dynamic>>.from(results[1] as List);
       final custRows = List<Map<String, dynamic>>.from(results[2] as List);
@@ -239,21 +211,6 @@ class SyncService {
           await _db.delete(_db.products).go();
           await _db.delete(_db.customers).go();
           await _db.delete(_db.categories).go();
-          await _db.delete(_db.staffMembers).go();
-        }
-
-        // Insert staff members
-        for (final row in staffRows) {
-          await _db.into(_db.staffMembers).insertOnConflictUpdate(
-                StaffMembersCompanion(
-                  id: Value(row['id'] as String),
-                  name: Value((row['name'] as String?) ?? ''),
-                  pinHash: Value((row['pin_hash'] as String?) ?? ''),
-                  isActive: Value(_toBool(row['is_active'], true)),
-                  createdAt: Value(_toDateTime(row['created_at'])),
-                  isSynced: const Value(true),
-                ),
-              );
         }
 
         // Insert parent tables first to satisfy FK constraints
@@ -313,8 +270,6 @@ class SyncService {
                   paymentMethod:
                       Value((row['payment_method'] as String?) ?? 'cash'),
                   status: Value((row['status'] as String?) ?? 'completed'),
-                  cashierId: Value(row['cashier_id'] as String?),
-                  cashierName: Value(row['cashier_name'] as String?),
                   createdAt: Value(_toDateTime(row['created_at'])),
                   isSynced: const Value(true),
                 ),
@@ -366,7 +321,6 @@ class SyncService {
         sales: saleRows.length,
         saleItems: itemRows.length,
         creditPayments: payRows.length,
-        staffMembers: staffRows.length,
       );
     } finally {
       _isBusy = false;
@@ -449,7 +403,7 @@ class SyncService {
     final rows = await query.get();
 
     for (final s in rows) {
-      final basePayload = <String, dynamic>{
+      await _supabase.from('sales').upsert({
         'id': s.id,
         'user_id': userId,
         'bill_number': s.billNumber,
@@ -461,64 +415,13 @@ class SyncService {
         'payment_method': s.paymentMethod,
         'status': s.status,
         'created_at': s.createdAt.toIso8601String(),
-      };
-      try {
-        await _supabase.from('sales').upsert({
-          ...basePayload,
-          'cashier_id': s.cashierId,
-          'cashier_name': s.cashierName,
-        });
-      } catch (e) {
-        final msg = e.toString();
-        if (msg.contains('cashier_id') ||
-            msg.contains('cashier_name') ||
-            msg.contains('PGRST204') ||
-            msg.contains('42703')) {
-          await _supabase.from('sales').upsert(basePayload);
-        } else {
-          rethrow;
-        }
-      }
+      });
 
       await (_db.update(_db.sales)..where((t) => t.id.equals(s.id))).write(
         const SalesCompanion(isSynced: Value(true)),
       );
     }
     return rows.length;
-  }
-
-  Future<int> _syncStaffMembers(String userId, {required bool forceAll}) async {
-    final query = _db.select(_db.staffMembers);
-    if (!forceAll) query.where((t) => t.isSynced.equals(false));
-    final rows = await query.get();
-    if (rows.isEmpty) return 0;
-
-    try {
-      for (final m in rows) {
-        await _supabase.from('staff_members').upsert({
-          'id': m.id,
-          'user_id': userId,
-          'name': m.name,
-          'pin_hash': m.pinHash,
-          'is_active': m.isActive,
-          'created_at': m.createdAt.toIso8601String(),
-        });
-
-        await (_db.update(_db.staffMembers)..where((t) => t.id.equals(m.id)))
-            .write(const StaffMembersCompanion(isSynced: Value(true)));
-      }
-      return rows.length;
-    } catch (e) {
-      final msg = e.toString();
-      if (msg.contains('staff_members') &&
-          (msg.contains('PGRST205') ||
-              msg.contains('42P01') ||
-              msg.contains('does not exist'))) {
-        // Cloud table not created yet — keep unsynced so it uploads once SQL is run
-        return 0;
-      }
-      rethrow;
-    }
   }
 
   Future<int> _syncSaleItems(String userId, {required bool forceAll}) async {

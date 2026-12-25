@@ -306,7 +306,6 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
         paymentMethod: sale.paymentMethod,
         customerName: customer.name,
         customerPhone: customer.phone,
-        cashierName: sale.cashierName,
         isHistoryView: true,
         isSinhala: ref.read(appStringsProvider).isSi,
         status: sale.status,

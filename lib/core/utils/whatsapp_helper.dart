@@ -124,7 +124,6 @@ class WhatsAppHelper {
     required double totalAmount,
     required double paidAmount,
     String? customerName,
-    String? cashierName,
     String status = 'completed',
     String? footerMessage,
     bool isSinhala = false,
@@ -163,9 +162,6 @@ class WhatsAppHelper {
     buf.writeln('${isSinhala ? 'බිල් අංකය' : 'Bill'}: $billNumber');
     buf.writeln('${isSinhala ? 'දිනය' : 'Date'}: $dateStr');
     buf.writeln('${isSinhala ? 'ගෙවීම' : 'Pay'}: $paymentLabel');
-    if (cashierName != null && cashierName.trim().isNotEmpty) {
-      buf.writeln('${isSinhala ? 'සේවකයා' : 'Staff'}: ${cashierName.trim()}');
-    }
     if (customerName != null && customerName.trim().isNotEmpty) {
       buf.writeln('${isSinhala ? 'පාරිභෝගිකයා' : 'Customer'}: ${customerName.trim()}');
     }

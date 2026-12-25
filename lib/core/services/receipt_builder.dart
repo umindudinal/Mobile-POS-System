@@ -36,7 +36,6 @@ class ReceiptBuilder {
     required String billNumber,
     DateTime? createdAt,
     String? customerName,
-    String? cashierName,
     required List<CartItem> items,
     required double subtotal,
     required double discount,
@@ -88,9 +87,6 @@ class ReceiptBuilder {
     bytes += generator.text('Bill: $billNumber');
     bytes += generator.text('Date: $dateStr');
     bytes += generator.text('Pay : ${paymentMethod.toUpperCase()}');
-    if (cashierName != null && cashierName.trim().isNotEmpty) {
-      bytes += generator.text('Staff: ${cashierName.trim()}');
-    }
     if (customerName != null && customerName.trim().isNotEmpty) {
       bytes += generator.text('Cust: ${customerName.trim()}');
     }

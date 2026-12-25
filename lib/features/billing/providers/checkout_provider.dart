@@ -4,8 +4,6 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/utils/bill_number_generator.dart';
-import '../../settings/providers/owner_pin_provider.dart';
-import '../../settings/providers/staff_cashiers_provider.dart';
 import 'cart_provider.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
@@ -29,12 +27,6 @@ class CheckoutNotifier extends StateNotifier<AsyncValue<String?>> {
       final saleId = uuid.v4();
       final billNumber = BillNumberGenerator.generate();
 
-      final pinState = _ref.read(ownerPinProvider);
-      final staffState = _ref.read(staffCashiersProvider);
-      final operatorName = _ref.read(activeOperatorNameProvider);
-      final activeCashierId =
-          pinState.isCashierRestricted ? staffState.activeCashier?.id : null;
-
       final clampedDiscount = cart.discount.clamp(0.0, cart.subtotal);
       final saleEntry = SalesCompanion(
         id: drift.Value(saleId),
@@ -46,8 +38,6 @@ class CheckoutNotifier extends StateNotifier<AsyncValue<String?>> {
         paidAmount: drift.Value(paidAmount),
         paymentMethod: drift.Value(paymentMethod),
         status: const drift.Value('completed'),
-        cashierId: drift.Value(activeCashierId),
-        cashierName: drift.Value(operatorName),
         createdAt: drift.Value(DateTime.now()),
         isSynced: const drift.Value(false),
       );
@@ -70,10 +60,6 @@ class CheckoutNotifier extends StateNotifier<AsyncValue<String?>> {
         sale: saleEntry,
         items: saleItemEntries,
       );
-
-      await _ref
-          .read(saleCashierLogProvider.notifier)
-          .recordSaleCashier(saleId, operatorName);
 
       _ref.read(cartProvider.notifier).clearCart();
       state = AsyncValue.data(billNumber);

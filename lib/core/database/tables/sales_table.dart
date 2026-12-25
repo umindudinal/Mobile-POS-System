@@ -11,8 +11,6 @@ class Sales extends Table {
   RealColumn get paidAmount => real()();
   TextColumn get paymentMethod => text()(); // cash, card, credit, qr
   TextColumn get status => text().withDefault(const Constant('completed'))();
-  TextColumn get cashierId => text().nullable()();
-  TextColumn get cashierName => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   BoolColumn get isSynced => boolean().withDefault(const Constant(false))();
 

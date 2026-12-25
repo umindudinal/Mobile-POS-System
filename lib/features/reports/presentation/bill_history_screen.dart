@@ -7,12 +7,10 @@ import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../billing/presentation/widgets/bill_receipt_dialog.dart';
 import '../../billing/providers/cart_provider.dart';
 import '../../credit_ledger/providers/credit_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
-import '../../settings/providers/staff_cashiers_provider.dart';
 import '../providers/reports_provider.dart';
 import 'bill_void_helper.dart';
 
@@ -43,7 +41,6 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
     Sale sale,
     String? customerName,
     String? customerPhone,
-    String? cashierName,
   ) async {
     final db = ref.read(appDatabaseProvider);
     final saleItems = await db.salesDao.getItemsForSale(sale.id);
@@ -82,7 +79,6 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
         paymentMethod: sale.paymentMethod,
         customerName: customerName,
         customerPhone: customerPhone,
-        cashierName: cashierName,
         isHistoryView: true,
         isSinhala: ref.read(appStringsProvider).isSi,
         status: sale.status,
@@ -102,7 +98,6 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
     final salesAsync = ref.watch(salesHistoryProvider);
-    final saleCashierMap = ref.watch(saleCashierLogProvider);
     final customersList =
         ref.watch(customersListProvider).asData?.value ?? const <Customer>[];
     final customersMap = <String, String>{
@@ -117,21 +112,10 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
     final startOfWeek = startOfToday.subtract(const Duration(days: 6));
     final dateFmt = DateFormat('MMM d, hh:mm a');
 
-    final historyTitle = s.t('Bill History', 'පරණ බිල් (Bill History)');
-
-    return OwnerLockGate(
-      screenTitle: historyTitle,
-      lockedDescription: s.t(
-        'Bill history and sales totals are restricted to the Owner in Cashier Mode.',
-        'Cashier Mode හිදී පරණ බිල් සහ විකුණුම් එකතුව බැලීම අයිතිකරුට පමණක් සීමා වේ.',
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.t('Bill History', 'පරණ බිල් (Bill History)')),
       ),
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(historyTitle),
-          actions: const [
-            OwnerLockActionButton(),
-          ],
-        ),
       body: salesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
@@ -171,20 +155,16 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                 s.status != 'voided') {
               return false;
             }
-            // Search query (bill number, customer name, or cashier name)
+            // Search query (bill number or customer name)
             if (_searchQuery.isNotEmpty) {
               final custName = s.customerId != null
                   ? (customersMap[s.customerId!] ?? '')
                   : '';
-              final cashierName =
-                  s.cashierName ?? saleCashierMap[s.id] ?? '';
               final matchesBill =
                   s.billNumber.toLowerCase().contains(_searchQuery);
               final matchesCust =
                   custName.toLowerCase().contains(_searchQuery);
-              final matchesCashier =
-                  cashierName.toLowerCase().contains(_searchQuery);
-              if (!matchesBill && !matchesCust && !matchesCashier) return false;
+              if (!matchesBill && !matchesCust) return false;
             }
             return true;
           }).toList();
@@ -391,8 +371,6 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                               final custPhone = sale.customerId != null
                                   ? customerPhonesMap[sale.customerId!]
                                   : null;
-                              final cashierName =
-                                  sale.cashierName ?? saleCashierMap[sale.id];
 
                               final accentBg = isVoided
                                   ? AppTheme.surfaceBg
@@ -440,7 +418,6 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                     sale,
                                     custName,
                                     custPhone,
-                                    cashierName,
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(14),
@@ -498,17 +475,6 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                                           .textSecondary,
                                                     ),
                                                   ),
-                                                  if (cashierName != null &&
-                                                      cashierName.isNotEmpty)
-                                                    Text(
-                                                      '• $cashierName',
-                                                      style: const TextStyle(
-                                                        fontSize: 11.5,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        color: AppTheme.infoFg,
-                                                      ),
-                                                    ),
                                                   if (custName != null &&
                                                       custName.isNotEmpty)
                                                     Text(
@@ -598,7 +564,6 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
             ],
           );
         },
-      ),
       ),
     );
   }

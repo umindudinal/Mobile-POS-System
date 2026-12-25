@@ -1,3 +1,4 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -706,5 +707,35 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Wijaya තුනපහ 100g'), findsOneWidget);
+  });
+
+  test('isOnlineProvider reflects ConnectivityResult accurately', () {
+    final loadingContainer = ProviderContainer(
+      overrides: [
+        connectivityStreamProvider.overrideWithValue(const AsyncLoading()),
+      ],
+    );
+    addTearDown(loadingContainer.dispose);
+    expect(loadingContainer.read(isOnlineProvider), isTrue);
+
+    final onlineContainer = ProviderContainer(
+      overrides: [
+        connectivityStreamProvider.overrideWithValue(
+          const AsyncData([ConnectivityResult.wifi]),
+        ),
+      ],
+    );
+    addTearDown(onlineContainer.dispose);
+    expect(onlineContainer.read(isOnlineProvider), isTrue);
+
+    final offlineContainer = ProviderContainer(
+      overrides: [
+        connectivityStreamProvider.overrideWithValue(
+          const AsyncData([ConnectivityResult.none]),
+        ),
+      ],
+    );
+    addTearDown(offlineContainer.dispose);
+    expect(offlineContainer.read(isOnlineProvider), isFalse);
   });
 }

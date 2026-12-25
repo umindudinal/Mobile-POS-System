@@ -827,11 +827,22 @@ void main() {
     expect(fakeAuth.resetEmailSent, 'owner@shop.lk');
     expect(find.text('Check Your Email'), findsOneWidget);
 
-    // Step 2: Enter OTP recovery code and verify
+    // Step 2: Expand optional OTP code entry and verify
+    await tester.ensureVisible(find.text('Have a code?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Have a code?'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.widgetWithText(TextFormField, 'Recovery Code (OTP)'),
+    );
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Recovery Code (OTP)'),
       '654321',
     );
+    await tester.ensureVisible(find.text('Verify Code'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Verify Code'));
     await tester.pumpAndSettle();
 

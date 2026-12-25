@@ -22,10 +22,13 @@ class AuthUserInfo {
   }
 }
 
+/// Set during app startup when launched via a password-reset redirect link.
+final initialPasswordRecoveryProvider = Provider<bool>((ref) => false);
+
 /// Tracks whether Supabase triggered a `passwordRecovery` session (e.g. when
 /// the user opens a password-reset link in Chrome or via Android deep link).
 class PasswordRecoveryNotifier extends StateNotifier<bool> {
-  PasswordRecoveryNotifier() : super(false);
+  PasswordRecoveryNotifier([super.initial = false]);
 
   void markRecoveryPending() => state = true;
   void clear() => state = false;
@@ -33,7 +36,8 @@ class PasswordRecoveryNotifier extends StateNotifier<bool> {
 
 final passwordRecoveryProvider =
     StateNotifierProvider<PasswordRecoveryNotifier, bool>((ref) {
-  return PasswordRecoveryNotifier();
+  final initial = ref.watch(initialPasswordRecoveryProvider);
+  return PasswordRecoveryNotifier(initial);
 });
 
 final authStateStreamProvider = StreamProvider<AuthUserInfo?>((ref) {

@@ -31,6 +31,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   _ForgotStep _step = _ForgotStep.enterEmail;
   bool _isBusy = false;
   bool _obscurePassword = true;
+  bool _showOtpEntry = false;
   String? _errorMessage;
   String? _infoMessage;
   int _resendCooldown = 0;
@@ -87,8 +88,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       setState(() {
         _step = _ForgotStep.verifyCode;
         _infoMessage = s.t(
-          'Reset instructions sent to ${_emailCtrl.text.trim()}. Check your inbox (and spam folder).',
-          '${_emailCtrl.text.trim()} වෙත reset email එක යැව්වා. Inbox (සහ Spam folder) පරීක්ෂා කරන්න.',
+          'Password reset link sent to ${_emailCtrl.text.trim()}. Open your inbox and click "Reset password".',
+          '${_emailCtrl.text.trim()} වෙත reset link එක යැව්වා. Inbox එක open කරලා "Reset password" click කරන්න.',
         );
       });
     } catch (e) {
@@ -268,13 +269,13 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           Text(
                             _step == _ForgotStep.enterEmail
                                 ? s.t(
-                                    'Enter your shop account email address. We will send a reset link and recovery code.',
-                                    'ඔබේ කඩේ account email ලිපිනය ඇතුළත් කරන්න. අපි reset link එකක් සහ recovery code එකක් එවන්නම්.',
+                                    'Enter your shop account email address. We will send you a password reset link.',
+                                    'ඔබේ කඩේ account email ලිපිනය ඇතුළත් කරන්න. අපි password reset link එකක් email කරන්නම්.',
                                   )
                                 : _step == _ForgotStep.verifyCode
                                     ? s.t(
-                                        'Click the reset link in your email, OR enter the recovery code below to reset right here.',
-                                        'Email එකේ ඇති reset link එක click කරන්න, නැත්නම් recovery code එක පහතින් ඇතුළත් කරන්න.',
+                                        'Open the email we sent to ${_emailCtrl.text.trim()} and click "Reset password". You will be brought back here to set a new password.',
+                                        '${_emailCtrl.text.trim()} වෙත එවපු email එකේ "Reset password" link එක click කරන්න. එවිට නව Password එක දාන්න මෙතනටම එනවා.',
                                       )
                                     : s.t(
                                         'Choose a strong new password with at least 6 characters.',
@@ -394,94 +395,164 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                               ),
                             )
                           else if (_step == _ForgotStep.verifyCode)
-                            Form(
-                              key: _codeFormKey,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  TextFormField(
-                                    controller: _codeCtrl,
-                                    keyboardType: TextInputType.number,
-                                    autofocus: true,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 4,
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.surfaceBg,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: AppTheme.borderSubtle,
                                     ),
-                                    decoration: InputDecoration(
-                                      labelText: s.t(
-                                        'Recovery Code (OTP)',
-                                        'Recovery Code එක',
-                                      ),
-                                      hintText: '123456',
-                                      prefixIcon: const Icon(Icons.key_rounded),
-                                    ),
-                                    validator: (v) {
-                                      final val = v?.trim() ?? '';
-                                      if (val.length < 6) {
-                                        return s.t(
-                                          'Enter the recovery code from your email',
-                                          'Email එකේ ආපු recovery code එක ඇතුළත් කරන්න',
-                                        );
-                                      }
-                                      return null;
-                                    },
-                                    onFieldSubmitted: (_) => _verifyCode(),
                                   ),
-                                  const SizedBox(height: 18),
-                                  PrimaryButton(
-                                    label: s.t(
-                                      'Verify Code',
-                                      'Code තහවුරු කරන්න',
-                                    ),
-                                    icon: Icons.verified_outlined,
-                                    isLoading: _isBusy,
-                                    onPressed: _verifyCode,
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      TextButton(
-                                        onPressed: _isBusy
-                                            ? null
-                                            : () {
-                                                setState(() {
-                                                  _step =
-                                                      _ForgotStep.enterEmail;
-                                                  _errorMessage = null;
-                                                  _infoMessage = null;
-                                                });
-                                              },
-                                        child: Text(
-                                          s.t('Change Email', 'Email වෙනස් කරන්න'),
+                                      Text(
+                                        s.t('Next steps:', 'ඊළඟ පියවර:'),
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.textPrimary,
                                         ),
                                       ),
-                                      TextButton(
-                                        onPressed:
-                                            (_isBusy || _resendCooldown > 0)
-                                                ? null
-                                                : () => _sendResetEmail(
-                                                      isResend: true,
-                                                    ),
-                                        child: Text(
-                                          _resendCooldown > 0
-                                              ? s.t(
-                                                  'Resend (${_resendCooldown}s)',
-                                                  'නැවත යවන්න (${_resendCooldown}s)',
-                                                )
-                                              : s.t(
-                                                  'Resend Email',
-                                                  'නැවත යවන්න',
-                                                ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        s.t(
+                                          '1. Open your email app (check Spam if not in Inbox).\n'
+                                              '2. Click the "Reset password" link.\n'
+                                              '3. Enter your new password when the app opens.',
+                                          '1. ඔබේ Email inbox එක (නැත්නම් Spam folder එක) බලන්න.\n'
+                                              '2. එහි ඇති "Reset password" link එක click කරන්න.\n'
+                                              '3. App එක open වුණාම නව Password එක ඇතුළත් කරන්න.',
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppTheme.textSecondary,
+                                          height: 1.45,
                                         ),
                                       ),
                                     ],
                                   ),
+                                ),
+                                const SizedBox(height: 14),
+                                OutlinedButton.icon(
+                                  onPressed: (_isBusy || _resendCooldown > 0)
+                                      ? null
+                                      : () => _sendResetEmail(isResend: true),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize:
+                                        const Size(double.infinity, 46),
+                                  ),
+                                  icon: const Icon(Icons.refresh_rounded,
+                                      size: 18),
+                                  label: Text(
+                                    _resendCooldown > 0
+                                        ? s.t(
+                                            'Resend Email (${_resendCooldown}s)',
+                                            'නැවත යවන්න (${_resendCooldown}s)',
+                                          )
+                                        : s.t(
+                                            'Resend Reset Email',
+                                            'Reset Email නැවත යවන්න',
+                                          ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    TextButton(
+                                      onPressed: _isBusy
+                                          ? null
+                                          : () {
+                                              setState(() {
+                                                _step = _ForgotStep.enterEmail;
+                                                _errorMessage = null;
+                                                _infoMessage = null;
+                                              });
+                                            },
+                                      child: Text(
+                                        s.t('Change Email', 'Email වෙනස් කරන්න'),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: _isBusy
+                                          ? null
+                                          : () => setState(
+                                                () => _showOtpEntry =
+                                                    !_showOtpEntry,
+                                              ),
+                                      child: Text(
+                                        _showOtpEntry
+                                            ? s.t('Hide Code', 'Code සඟවන්න')
+                                            : s.t(
+                                                'Have a code?',
+                                                'Code එකක් තියෙනවද?',
+                                              ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (_showOtpEntry) ...[
+                                  const Divider(height: 20),
+                                  Form(
+                                    key: _codeFormKey,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        TextFormField(
+                                          controller: _codeCtrl,
+                                          keyboardType: TextInputType.number,
+                                          autofocus: true,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 4,
+                                          ),
+                                          decoration: InputDecoration(
+                                            labelText: s.t(
+                                              'Recovery Code (OTP)',
+                                              'Recovery Code එක',
+                                            ),
+                                            hintText: '123456',
+                                            prefixIcon:
+                                                const Icon(Icons.key_rounded),
+                                          ),
+                                          validator: (v) {
+                                            final val = v?.trim() ?? '';
+                                            if (val.length < 6) {
+                                              return s.t(
+                                                'Enter the recovery code from your email',
+                                                'Email එකේ ආපු recovery code එක ඇතුළත් කරන්න',
+                                              );
+                                            }
+                                            return null;
+                                          },
+                                          onFieldSubmitted: (_) =>
+                                              _verifyCode(),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        PrimaryButton(
+                                          label: s.t(
+                                            'Verify Code',
+                                            'Code තහවුරු කරන්න',
+                                          ),
+                                          icon: Icons.verified_outlined,
+                                          isLoading: _isBusy,
+                                          onPressed: _verifyCode,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ],
-                              ),
+                              ],
                             )
                           else
                             Form(

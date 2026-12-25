@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/l10n/app_language_provider.dart';
@@ -104,13 +105,29 @@ class _GroceryPosAppState extends ConsumerState<GroceryPosApp>
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       builder: (context, child) {
-        return Stack(
+        Widget content = Stack(
           children: [
             ?child,
             if (isVerified && pinState.isLocked)
               const Positioned.fill(child: AppLockScreen()),
           ],
         );
+
+        // On iOS Safari / iPhone PWA, the browser viewport already resizes
+        // above the on-screen keyboard while Flutter Web also reports
+        // viewInsets.bottom, causing a double-inset clip and large blank gap.
+        if (kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+          final mq = MediaQuery.of(context);
+          if (mq.viewInsets.bottom > 0) {
+            content = MediaQuery(
+              data: mq.copyWith(
+                viewInsets: mq.viewInsets.copyWith(bottom: 0),
+              ),
+              child: content,
+            );
+          }
+        }
+        return content;
       },
       home: home,
     );

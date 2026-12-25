@@ -1,0 +1,106 @@
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'currency_formatter.dart';
+
+class WhatsAppHelper {
+  /// Normalizes Sri Lankan (and international) phone numbers into the digits-only
+  /// E.164 format required by `https://wa.me/<number>` (without leading `+`).
+  ///
+  /// Examples:
+  /// - `077 123 4567` -> `94771234567`
+  /// - `771234567` -> `94771234567`
+  /// - `+94 71-234-5678` -> `94712345678`
+  /// - `0094771234567` -> `94771234567`
+  static String? normalizePhone(String? rawPhone) {
+    if (rawPhone == null) return null;
+    final digits = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return null;
+
+    if (digits.startsWith('0094') && digits.length >= 13) {
+      return digits.substring(2);
+    }
+    if (digits.startsWith('94') && digits.length == 11) {
+      return digits;
+    }
+    if (digits.startsWith('0') && digits.length == 10) {
+      return '94${digits.substring(1)}';
+    }
+    if (digits.length == 9 && digits.startsWith('7')) {
+      return '94$digits';
+    }
+    if (digits.length >= 10) {
+      return digits;
+    }
+    return null;
+  }
+
+  static String buildCreditReminderMessage({
+    required String shopName,
+    String? shopPhone,
+    required String customerName,
+    required double balanceDue,
+    required bool isSinhala,
+  }) {
+    final safeShop = shopName.trim().isEmpty ? 'Grocery POS' : shopName.trim();
+    final amountText = CurrencyFormatter.format(balanceDue);
+    final phoneLineEn = (shopPhone != null && shopPhone.trim().isNotEmpty)
+        ? '\nContact: ${shopPhone.trim()}'
+        : '';
+    final phoneLineSi = (shopPhone != null && shopPhone.trim().isNotEmpty)
+        ? '\nදුරකථන: ${shopPhone.trim()}'
+        : '';
+
+    if (isSinhala) {
+      return 'ආයුබෝවන් $customerName,\n\n'
+          '$safeShop හි ඔබගේ දැනට පවතින හිඟ ණය ශේෂය: *$amountText*\n\n'
+          'කරුණාකර ඔබට පහසු වෙලාවක එය පියවීමට කටයුතු කරන්න. ස්තූතියි! 🙏\n'
+          '— $safeShop$phoneLineSi';
+    }
+
+    return 'Hello $customerName,\n\n'
+        'This is a friendly reminder from *$safeShop* regarding your outstanding credit balance of *$amountText*.\n\n'
+        'Please settle it at your convenience. Thank you! 🙏\n'
+        '— $safeShop$phoneLineEn';
+  }
+
+  static Uri buildWhatsAppUri({
+    String? phone,
+    required String message,
+  }) {
+    final normalized = normalizePhone(phone);
+    final encoded = Uri.encodeComponent(message);
+    if (normalized != null) {
+      return Uri.parse('https://wa.me/$normalized?text=$encoded');
+    }
+    return Uri.parse('https://wa.me/?text=$encoded');
+  }
+
+  /// Attempts to open WhatsApp with the pre-filled reminder message.
+  /// Returns `true` if launched, or `false` (and copies the message to clipboard).
+  static Future<bool> launchCreditReminder({
+    String? phone,
+    required String message,
+  }) async {
+    final uri = buildWhatsAppUri(phone: phone, message: message);
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (launched) return true;
+    } catch (_) {}
+
+    await Clipboard.setData(ClipboardData(text: message));
+    return false;
+  }
+
+  static Future<bool> launchPhoneCall(String phone) async {
+    final cleaned = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleaned.isEmpty) return false;
+    try {
+      return await launchUrl(Uri.parse('tel:$cleaned'));
+    } catch (_) {
+      return false;
+    }
+  }
+}

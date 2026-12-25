@@ -6,9 +6,13 @@ import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/whatsapp_helper.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../reports/providers/reports_provider.dart';
+import '../../settings/providers/shop_settings_provider.dart';
 import '../providers/credit_provider.dart';
+import 'customer_detail_screen.dart';
+import 'record_payment_dialog.dart';
 
 enum _CustomerFilter { all, withDue, settled }
 
@@ -31,54 +35,113 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
   }
 
   Future<void> _showAddCustomerDialog() async {
-    final result = await showDialog<({String name, String? phone, double opening})>(
+    final s = ref.read(appStringsProvider);
+    final result =
+        await showDialog<({String name, String? phone, double opening})>(
       context: context,
       builder: (_) => const _AddCustomerDialog(),
     );
 
     if (result != null) {
-      await ref.read(appDatabaseProvider).customersDao.addCustomer(
-            name: result.name,
-            phone: result.phone,
-            openingBalance: result.opening,
+      try {
+        await ref.read(appDatabaseProvider).customersDao.addCustomer(
+              name: result.name,
+              phone: result.phone,
+              openingBalance: result.opening,
+            );
+        ref.invalidate(dailyReportProvider);
+        ref.invalidate(syncStatusProvider);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppTheme.primaryGreen,
+              content: Text(
+                s.t(
+                  'Customer added: ${result.name}',
+                  'Customer එකතු කළා: ${result.name}',
+                ),
+              ),
+            ),
           );
-      ref.invalidate(dailyReportProvider);
-      ref.invalidate(syncStatusProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppTheme.primaryGreen,
-            content: Text('Customer added: ${result.name}'),
-          ),
-        );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppTheme.dangerFg,
+              content: Text('${s.t('Error', 'දෝෂයක්')}: $e'),
+            ),
+          );
+        }
       }
     }
   }
 
   Future<void> _showPaymentDialog(Customer customer) async {
-    final result = await showDialog<({double amount, String? note})>(
-      context: context,
-      builder: (_) => _RecordPaymentDialog(customer: customer),
-    );
+    final s = ref.read(appStringsProvider);
+    final result = await RecordPaymentDialog.show(context, customer: customer);
 
     if (result != null && result.amount > 0) {
-      await ref.read(appDatabaseProvider).customersDao.recordCreditPayment(
-            customerId: customer.id,
-            amount: result.amount,
-            note: result.note,
+      try {
+        await ref.read(appDatabaseProvider).customersDao.recordCreditPayment(
+              customerId: customer.id,
+              amount: result.amount,
+              note: result.note,
+            );
+        ref.invalidate(dailyReportProvider);
+        ref.invalidate(syncStatusProvider);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppTheme.primaryGreen,
+              content: Text(
+                s.t(
+                  'Payment recorded: ${CurrencyFormatter.format(result.amount)}',
+                  'ගෙවීම සටහන් කළා: ${CurrencyFormatter.format(result.amount)}',
+                ),
+              ),
+            ),
           );
-      ref.invalidate(dailyReportProvider);
-      ref.invalidate(syncStatusProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppTheme.primaryGreen,
-            content: Text(
-              'Payment recorded: ${CurrencyFormatter.format(result.amount)}',
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppTheme.dangerFg,
+              content: Text('${s.t('Error', 'දෝෂයක්')}: $e'),
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _sendQuickWhatsApp(Customer customer) async {
+    final s = ref.read(appStringsProvider);
+    final shop = ref.read(shopSettingsProvider);
+    final message = WhatsAppHelper.buildCreditReminderMessage(
+      shopName: shop.shopName,
+      shopPhone: shop.shopPhone,
+      customerName: customer.name,
+      balanceDue: customer.creditBalance,
+      isSinhala: s.isSi,
+    );
+    final launched = await WhatsAppHelper.launchCreditReminder(
+      phone: customer.phone,
+      message: message,
+    );
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.primaryGreen,
+          content: Text(
+            s.t(
+              'Reminder copied to clipboard!',
+              'ණය සිහිකැඳවීම clipboard එකට copy කළා!',
             ),
           ),
-        );
-      }
+        ),
+      );
     }
   }
 
@@ -212,7 +275,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              '$dueCount / ${customers.length}\nDue',
+                              '$dueCount / ${customers.length}\n${s.t('Due', 'ණය')}',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 color: Colors.white,
@@ -293,15 +356,20 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           'Add credit customers here to track their balances and payments.',
                           'ණයට බඩු ගන්නා Customers ලා මෙහි එකතු කරලා ඔවුන්ගේ ණය ශේෂය track කරන්න.',
                         ),
-                        actionLabel:
-                            s.t('Add First Customer', 'පළමු Customer එකතු කරන්න'),
+                        actionLabel: s.t(
+                          'Add First Customer',
+                          'පළමු Customer එකතු කරන්න',
+                        ),
                         actionIcon: Icons.person_add_rounded,
                         onAction: _showAddCustomerDialog,
                       )
                     : filtered.isEmpty
                         ? EmptyState(
                             icon: Icons.search_off_rounded,
-                            title: s.t('No matching customers', 'Customer කෙනෙක් හමුවුණේ නෑ'),
+                            title: s.t(
+                              'No matching customers',
+                              'Customer කෙනෙක් හමුවුණේ නෑ',
+                            ),
                             subtitle: s.t(
                               'Try another name or filter.',
                               'වෙනත් නමක් හෝ filter එකක් බලන්න.',
@@ -326,124 +394,200 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                               final hasDebt = c.creditBalance > 0;
 
                               return Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Row(
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 23,
-                                        backgroundColor: hasDebt
-                                            ? AppTheme.dangerBg
-                                            : AppTheme.primaryLight,
-                                        child: Text(
-                                          _initials(c.name),
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 15,
-                                            color: hasDebt
-                                                ? AppTheme.dangerFg
-                                                : AppTheme.primaryGreen,
-                                          ),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => CustomerDetailScreen(
+                                          customerId: c.id,
+                                          initialCustomer: c,
                                         ),
                                       ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              c.name,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w700,
-                                                fontSize: 15.5,
-                                                color: AppTheme.textPrimary,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Row(
-                                              children: [
-                                                const Icon(
-                                                  Icons.phone_outlined,
-                                                  size: 13.5,
-                                                  color: AppTheme.textSecondary,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  (c.phone != null &&
-                                                          c.phone!.isNotEmpty)
-                                                      ? c.phone!
-                                                      : 'No phone number',
-                                                  style: const TextStyle(
-                                                    fontSize: 12.5,
-                                                    color:
-                                                        AppTheme.textSecondary,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.end,
-                                        children: [
-                                          Text(
-                                            hasDebt
-                                                ? CurrencyFormatter.format(
-                                                    c.creditBalance,
-                                                  )
-                                                : 'Settled',
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Row(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 23,
+                                          backgroundColor: hasDebt
+                                              ? AppTheme.dangerBg
+                                              : AppTheme.primaryLight,
+                                          child: Text(
+                                            _initials(c.name),
                                             style: TextStyle(
                                               fontWeight: FontWeight.w800,
-                                              fontSize: 14.5,
+                                              fontSize: 15,
                                               color: hasDebt
                                                   ? AppTheme.dangerFg
                                                   : AppTheme.primaryGreen,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
                                             ),
                                           ),
-                                          if (hasDebt) ...[
-                                            const SizedBox(height: 6),
-                                            SizedBox(
-                                              height: 34,
-                                              child: FilledButton.tonal(
-                                                onPressed: () =>
-                                                    _showPaymentDialog(c),
-                                                style: FilledButton.styleFrom(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: 14,
-                                                  ),
-                                                  backgroundColor:
-                                                      AppTheme.primaryLight,
-                                                  foregroundColor:
-                                                      AppTheme.primaryDark,
-                                                  minimumSize: Size.zero,
-                                                  shape: RoundedRectangleBorder(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                      10,
-                                                    ),
-                                                  ),
-                                                ),
-                                                child: const Text(
-                                                  'Pay (ගෙවන්න)',
-                                                  style: TextStyle(
-                                                    fontSize: 12.5,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                c.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 15.5,
+                                                  color: AppTheme.textPrimary,
                                                 ),
                                               ),
+                                              const SizedBox(height: 3),
+                                              Row(
+                                                children: [
+                                                  const Icon(
+                                                    Icons.phone_outlined,
+                                                    size: 13.5,
+                                                    color:
+                                                        AppTheme.textSecondary,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Expanded(
+                                                    child: Text(
+                                                      (c.phone != null &&
+                                                              c.phone!
+                                                                  .isNotEmpty)
+                                                          ? c.phone!
+                                                          : s.t(
+                                                              'No phone number',
+                                                              'දුරකථන අංකයක් නෑ',
+                                                            ),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontSize: 12.5,
+                                                        color: AppTheme
+                                                            .textSecondary,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                s.t(
+                                                  'Tap for statement ›',
+                                                  'විස්තර බැලීමට tap කරන්න ›',
+                                                ),
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppTheme.primaryGreen,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              hasDebt
+                                                  ? CurrencyFormatter.format(
+                                                      c.creditBalance,
+                                                    )
+                                                  : s.t('Settled', 'ගෙවා අවසන්'),
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 14.5,
+                                                color: hasDebt
+                                                    ? AppTheme.dangerFg
+                                                    : AppTheme.primaryGreen,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
                                             ),
+                                            if (hasDebt) ...[
+                                              const SizedBox(height: 6),
+                                              Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  SizedBox(
+                                                    height: 32,
+                                                    width: 32,
+                                                    child: IconButton(
+                                                      onPressed: () =>
+                                                          _sendQuickWhatsApp(c),
+                                                      tooltip: s.t(
+                                                        'WhatsApp Reminder',
+                                                        'WhatsApp සිහිකැඳවීම',
+                                                      ),
+                                                      padding: EdgeInsets.zero,
+                                                      style: IconButton.styleFrom(
+                                                        backgroundColor:
+                                                            const Color(
+                                                          0xFFDCFCE7,
+                                                        ),
+                                                        foregroundColor:
+                                                            const Color(
+                                                          0xFF15803D,
+                                                        ),
+                                                      ),
+                                                      icon: const Icon(
+                                                        Icons.chat_rounded,
+                                                        size: 16,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  SizedBox(
+                                                    height: 32,
+                                                    child: FilledButton.tonal(
+                                                      onPressed: () =>
+                                                          _showPaymentDialog(c),
+                                                      style:
+                                                          FilledButton.styleFrom(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 12,
+                                                        ),
+                                                        backgroundColor:
+                                                            AppTheme
+                                                                .primaryLight,
+                                                        foregroundColor:
+                                                            AppTheme
+                                                                .primaryDark,
+                                                        minimumSize: Size.zero,
+                                                        shape:
+                                                            RoundedRectangleBorder(
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(10),
+                                                        ),
+                                                      ),
+                                                      child: Text(
+                                                        s.t('Pay', 'ගෙවන්න'),
+                                                        style: const TextStyle(
+                                                          fontSize: 12.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
                                           ],
-                                        ],
-                                      ),
-                                    ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               );
@@ -487,14 +631,14 @@ class _CreditFilterChip extends StatelessWidget {
   }
 }
 
-class _AddCustomerDialog extends StatefulWidget {
+class _AddCustomerDialog extends ConsumerStatefulWidget {
   const _AddCustomerDialog();
 
   @override
-  State<_AddCustomerDialog> createState() => _AddCustomerDialogState();
+  ConsumerState<_AddCustomerDialog> createState() => _AddCustomerDialogState();
 }
 
-class _AddCustomerDialogState extends State<_AddCustomerDialog> {
+class _AddCustomerDialogState extends ConsumerState<_AddCustomerDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
@@ -511,24 +655,27 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
     final phone = _phoneCtrl.text.trim();
-    final opening = double.tryParse(_openingCtrl.text.trim()) ?? 0.0;
+    final openingText = _openingCtrl.text.trim();
+    final opening = openingText.isEmpty ? 0.0 : double.parse(openingText);
     Navigator.pop(context, (
       name: _nameCtrl.text.trim(),
       phone: phone.isEmpty ? null : phone,
-      opening: opening < 0 ? 0.0 : opening,
+      opening: opening,
     ));
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
+
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.person_add_rounded, color: AppTheme.primaryGreen),
-          SizedBox(width: 10),
+          const Icon(Icons.person_add_rounded, color: AppTheme.primaryGreen),
+          const SizedBox(width: 10),
           Text(
-            'Add Customer',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            s.t('Add Customer', 'Customer එකතු කරන්න'),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -542,20 +689,22 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
                 controller: _nameCtrl,
                 autofocus: true,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Customer Name (නම)',
-                  prefixIcon: Icon(Icons.person_outline_rounded),
+                decoration: InputDecoration(
+                  labelText: s.t('Customer Name', 'Customer නම'),
+                  prefixIcon: const Icon(Icons.person_outline_rounded),
                 ),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'නම ඇතුළත් කරන්න' : null,
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? s.t('Enter customer name', 'නම ඇතුළත් කරන්න')
+                    : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _phoneCtrl,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Phone (Optional)',
-                  prefixIcon: Icon(Icons.phone_outlined),
+                decoration: InputDecoration(
+                  labelText: s.t('Phone (Optional)', 'දුරකථන අංකය (විකල්පයි)'),
+                  hintText: '077 123 4567',
+                  prefixIcon: const Icon(Icons.phone_outlined),
                 ),
               ),
               const SizedBox(height: 12),
@@ -563,10 +712,25 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
                 controller: _openingCtrl,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Opening Balance / පෙර ණය (Optional)',
+                decoration: InputDecoration(
+                  labelText: s.t(
+                    'Opening Balance (Optional)',
+                    'පෙර හිඟ ණය (විකල්පයි)',
+                  ),
                   prefixText: 'Rs. ',
                 ),
+                validator: (v) {
+                  final trimmed = v?.trim() ?? '';
+                  if (trimmed.isEmpty) return null;
+                  final parsed = double.tryParse(trimmed);
+                  if (parsed == null || parsed < 0) {
+                    return s.t(
+                      'Enter a valid amount (≥ 0)',
+                      'වලංගු මුදලක් ඇතුළත් කරන්න (≥ 0)',
+                    );
+                  }
+                  return null;
+                },
               ),
             ],
           ),
@@ -575,194 +739,11 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(s.cancel),
         ),
         FilledButton(
           onPressed: _submit,
-          child: const Text('Save Customer'),
-        ),
-      ],
-    );
-  }
-}
-
-class _RecordPaymentDialog extends StatefulWidget {
-  final Customer customer;
-
-  const _RecordPaymentDialog({required this.customer});
-
-  @override
-  State<_RecordPaymentDialog> createState() => _RecordPaymentDialogState();
-}
-
-class _RecordPaymentDialogState extends State<_RecordPaymentDialog> {
-  final _amountCtrl = TextEditingController();
-  final _noteCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _amountCtrl.dispose();
-    _noteCtrl.dispose();
-    super.dispose();
-  }
-
-  void _setAmount(double val) {
-    _amountCtrl.text = val == val.roundToDouble()
-        ? val.toStringAsFixed(0)
-        : val.toStringAsFixed(2);
-    setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final due = widget.customer.creditBalance;
-    final paid = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
-    final remaining = (due - paid).clamp(0.0, double.infinity);
-
-    return AlertDialog(
-      title: Text(
-        'Payment: ${widget.customer.name}',
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-      ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppTheme.dangerBg,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  const Text(
-                    'Balance Due',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.dangerFg,
-                    ),
-                  ),
-                  Text(
-                    CurrencyFormatter.format(due),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.dangerFg,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _amountCtrl,
-              autofocus: true,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Paid Amount (ගෙවන මුදල)',
-                prefixText: 'Rs. ',
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                ActionChip(
-                  label: const Text('Full Amount'),
-                  onPressed: () => _setAmount(due),
-                ),
-                if (due >= 200)
-                  ActionChip(
-                    label: const Text('50%'),
-                    onPressed: () => _setAmount((due / 2).roundToDouble()),
-                  ),
-                if (due > 500)
-                  ActionChip(
-                    label: const Text('Rs. 500'),
-                    onPressed: () => _setAmount(500),
-                  ),
-                if (due > 1000)
-                  ActionChip(
-                    label: const Text('Rs. 1,000'),
-                    onPressed: () => _setAmount(1000),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Note (Optional)',
-                hintText: 'e.g., Cash / Bank transfer',
-              ),
-            ),
-            if (paid > 0) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryLight,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    const Text(
-                      'Remaining Due (ඉතිරි ණය)',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.primaryDark,
-                      ),
-                    ),
-                    Text(
-                      CurrencyFormatter.format(remaining),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.primaryDark,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: paid > 0
-              ? () {
-                  final note = _noteCtrl.text.trim();
-                  Navigator.pop(context, (
-                    amount: paid,
-                    note: note.isEmpty ? null : note,
-                  ));
-                }
-              : null,
-          child: const Text('Record Payment'),
+          child: Text(s.t('Save Customer', 'Customer සුරකින්න')),
         ),
       ],
     );

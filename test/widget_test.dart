@@ -3,16 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_system/app.dart';
+import 'package:pos_system/core/database/app_database.dart';
 import 'package:pos_system/core/l10n/app_language_provider.dart';
 import 'package:pos_system/core/network/connectivity_provider.dart';
 import 'package:pos_system/core/services/sync_service.dart';
 import 'package:pos_system/core/utils/scale_barcode_parser.dart';
+import 'package:pos_system/core/utils/whatsapp_helper.dart';
 import 'package:pos_system/features/auth/providers/auth_provider.dart';
 import 'package:pos_system/features/auth/presentation/forgot_password_screen.dart';
 import 'package:pos_system/features/auth/presentation/shop_switch_screen.dart';
 import 'package:pos_system/features/auth/providers/shop_switch_provider.dart';
 import 'package:pos_system/features/billing/presentation/widgets/weight_input_dialog.dart';
 import 'package:pos_system/features/billing/providers/cart_provider.dart';
+import 'package:pos_system/features/credit_ledger/presentation/customer_detail_screen.dart';
+import 'package:pos_system/features/credit_ledger/presentation/record_payment_dialog.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
 import 'package:pos_system/features/products/presentation/add_edit_product_screen.dart';
 import 'package:pos_system/features/products/providers/categories_provider.dart';
@@ -894,5 +898,159 @@ void main() {
 
     expect(fakeAuth.updatedPassword, 'secure456');
     expect(container.read(passwordRecoveryProvider), isFalse);
+  });
+
+  test('WhatsAppHelper normalizes Sri Lankan phone numbers and formats reminders',
+      () {
+    expect(WhatsAppHelper.normalizePhone('077 123 4567'), '94771234567');
+    expect(WhatsAppHelper.normalizePhone('+94 71-234-5678'), '94712345678');
+    expect(WhatsAppHelper.normalizePhone('771234567'), '94771234567');
+    expect(WhatsAppHelper.normalizePhone('0094771234567'), '94771234567');
+    expect(WhatsAppHelper.normalizePhone('123'), isNull);
+
+    final enMsg = WhatsAppHelper.buildCreditReminderMessage(
+      shopName: 'Perera Grocery',
+      shopPhone: '0771112222',
+      customerName: 'Nimal',
+      balanceDue: 1500,
+      isSinhala: false,
+    );
+    expect(enMsg, contains('Perera Grocery'));
+    expect(enMsg, contains('Nimal'));
+    expect(enMsg, contains('1,500.00'));
+
+    final siMsg = WhatsAppHelper.buildCreditReminderMessage(
+      shopName: 'Perera Grocery',
+      customerName: 'Nimal',
+      balanceDue: 1500,
+      isSinhala: true,
+    );
+    expect(siMsg, contains('ආයුබෝවන් Nimal'));
+    expect(siMsg, contains('1,500.00'));
+
+    final uri = WhatsAppHelper.buildWhatsAppUri(
+      phone: '077 123 4567',
+      message: 'Hello',
+    );
+    expect(uri.toString(), 'https://wa.me/94771234567?text=Hello');
+  });
+
+  testWidgets('RecordPaymentDialog blocks overpayment above balance due',
+      (WidgetTester tester) async {
+    CreditPaymentInput? returned;
+    final customer = Customer(
+      id: 'c1',
+      name: 'Kamal',
+      phone: '0771234567',
+      creditBalance: 500,
+      createdAt: DateTime(2026, 1, 1),
+      isSynced: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () async {
+                  returned = await RecordPaymentDialog.show(
+                    context,
+                    customer: customer,
+                  );
+                },
+                child: const Text('Pay'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Pay'));
+    await tester.pumpAndSettle();
+
+    // Entering Rs. 800 when due is Rs. 500 shows error & disables confirm
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Paid Amount'),
+      '800',
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cannot exceed balance due'), findsOneWidget);
+
+    // Tap Full Amount chip -> sets 500 and allows submit
+    await tester.tap(find.text('Full Amount'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm Payment'));
+    await tester.pumpAndSettle();
+
+    expect(returned, isNotNull);
+    expect(returned!.amount, 500);
+  });
+
+  testWidgets('CustomerDetailScreen displays credit bills, payments, and filters',
+      (WidgetTester tester) async {
+    final customer = Customer(
+      id: 'c1',
+      name: 'Nimal Perera',
+      phone: '077 987 6543',
+      creditBalance: 1200,
+      createdAt: DateTime(2026, 1, 15),
+      isSynced: true,
+    );
+    final sale = Sale(
+      id: 's1',
+      billNumber: 'POS1-20261225-AA11',
+      customerId: 'c1',
+      subtotal: 2000,
+      discount: 0,
+      totalAmount: 2000,
+      paidAmount: 0,
+      paymentMethod: 'credit',
+      status: 'completed',
+      createdAt: DateTime(2026, 12, 20, 10, 30),
+      isSynced: true,
+    );
+    final payment = CreditPayment(
+      id: 'cp1',
+      customerId: 'c1',
+      amount: 800,
+      note: 'Cash part payment',
+      createdAt: DateTime(2026, 12, 22, 14, 15),
+      isSynced: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customerByIdProvider('c1')
+              .overrideWith((ref) => Stream.value(customer)),
+          customerCreditSalesProvider('c1')
+              .overrideWith((ref) => Stream.value([sale])),
+          customerPaymentsProvider('c1')
+              .overrideWith((ref) => Stream.value([payment])),
+        ],
+        child: MaterialApp(
+          home: CustomerDetailScreen(
+            customerId: 'c1',
+            initialCustomer: customer,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Customer Statement'), findsOneWidget);
+    expect(find.text('Nimal Perera'), findsOneWidget);
+    expect(find.text('Rs. 1,200.00'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('Record Payment'), findsOneWidget);
+
+    // Scroll down to see both bill & payment rows
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('POS1-20261225-AA11'), findsOneWidget);
+    expect(find.text('Payment Received'), findsOneWidget);
+    expect(find.text('Cash part payment'), findsOneWidget);
   });
 }

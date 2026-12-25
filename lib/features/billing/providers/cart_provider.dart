@@ -131,18 +131,38 @@ class CartNotifier extends StateNotifier<CartState> {
 
     final updated = [...state.items];
     updated[existingIndex] = existing.copyWith(qty: newQty);
-    state = state.copyWith(items: updated);
+    final nextSubtotal = updated.fold(0.0, (sum, i) => sum + i.totalPrice);
+    state = state.copyWith(
+      items: updated,
+      discount: state.discount.clamp(0.0, nextSubtotal),
+    );
     return true;
   }
 
   void removeItem(String productId) {
+    final nextItems =
+        state.items.where((i) => i.productId != productId).toList();
+    final nextSubtotal = nextItems.fold(0.0, (sum, i) => sum + i.totalPrice);
     state = state.copyWith(
-      items: state.items.where((i) => i.productId != productId).toList(),
+      items: nextItems,
+      discount: state.discount.clamp(0.0, nextSubtotal),
     );
   }
 
   void setDiscount(double discount) {
-    state = state.copyWith(discount: discount);
+    state = state.copyWith(discount: discount.clamp(0.0, state.subtotal));
+  }
+
+  /// Replaces the active cart with items & discount from a resumed Held Bill.
+  void restoreFromHeldBill({
+    required List<CartItem> items,
+    required double discount,
+  }) {
+    final nextSubtotal = items.fold(0.0, (sum, i) => sum + i.totalPrice);
+    state = CartState(
+      items: List<CartItem>.from(items),
+      discount: discount.clamp(0.0, nextSubtotal),
+    );
   }
 
   void clearCart() {

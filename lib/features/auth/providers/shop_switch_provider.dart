@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/services/sync_service.dart';
 import '../../billing/providers/cart_provider.dart';
+import '../../billing/providers/held_bills_provider.dart';
 import '../../reports/providers/reports_provider.dart';
 import '../../settings/providers/owner_pin_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
@@ -205,8 +206,9 @@ class ShopSwitchNotifier extends StateNotifier<ShopSwitchState> {
       // 1. Wipe old shop's local SQLite database & backup timestamps
       await syncService.clearAllLocalData();
 
-      // 2. Clear any open cart from the previous shop
+      // 2. Clear any open cart & held bills from the previous shop
       _ref.read(cartProvider.notifier).clearCart();
+      _ref.read(heldBillsProvider.notifier).clearAll();
 
       // 3. Remove previous shop's PIN lock so the new shop is never locked out
       await _ref.read(ownerPinProvider.notifier).disablePin();

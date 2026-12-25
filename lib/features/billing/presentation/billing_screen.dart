@@ -25,8 +25,10 @@ import '../../settings/presentation/settings_screen.dart';
 import '../../settings/providers/shop_settings_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/checkout_provider.dart';
+import '../providers/held_bills_provider.dart';
 import 'barcode_scanner_sheet.dart';
 import 'widgets/bill_receipt_dialog.dart';
+import 'widgets/held_bills_sheet.dart';
 import 'widgets/weight_input_dialog.dart';
 
 enum _BillingFilter { all, inStock, lowStock, weighted }
@@ -354,11 +356,44 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     return qty.toStringAsFixed(2);
   }
 
+  Future<void> _showHeldBillsSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => HeldBillsBottomSheet(
+        onResumed: _showCartSheet,
+      ),
+    );
+  }
+
+  Future<void> _holdCurrentCartFromBar() async {
+    final s = ref.read(appStringsProvider);
+    final held = await showHoldBillDialog(context, ref);
+    if (held != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.warningFg,
+          content: Text(
+            s.t(
+              'Held "${held.label}" — ready for next customer!',
+              '"${held.label}" තාවකාලිකව තැබුවා — ඊළඟ බිල දාන්න!',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
     final productsAsync = ref.watch(productsListProvider);
     final cart = ref.watch(cartProvider);
+    final heldBills = ref.watch(heldBillsProvider);
     final isOnline = ref.watch(isOnlineProvider);
     final shopSettings = ref.watch(shopSettingsProvider);
     final pendingSyncCount = ref.watch(syncStatusProvider).maybeWhen(
@@ -635,6 +670,67 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             ),
           ),
           const Divider(height: 1),
+          // Held / Parked Bills Banner (when 1+ bills are parked)
+          if (heldBills.isNotEmpty)
+            Material(
+              color: AppTheme.warningBg,
+              child: InkWell(
+                onTap: _showHeldBillsSheet,
+                child: Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: Color(0xFFFDE68A)),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.pause_circle_filled_rounded,
+                        size: 19,
+                        color: AppTheme.warningFg,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s.t(
+                            '${heldBills.length} Held ${heldBills.length == 1 ? 'Bill' : 'Bills'} • Tap to resume',
+                            'තාවකාලිකව තැබූ බිල් ${heldBills.length}ක් ඇත • Resume කිරීමට tap කරන්න',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.warningFg,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        CurrencyFormatter.format(
+                          heldBills.fold(
+                            0.0,
+                            (sum, b) => sum + b.totalAmount,
+                          ),
+                        ),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.warningFg,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: AppTheme.warningFg,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           // Products Grid
           Expanded(
             child: productsAsync.when(
@@ -791,6 +887,40 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       ),
                       child: Row(
                         children: [
+                          InkWell(
+                            onTap: _holdCurrentCartFromBar,
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.withValues(alpha: 0.25),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.pause_rounded,
+                                    color: Colors.amberAccent,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    s.t('Hold', 'තියාගන්න'),
+                                    style: const TextStyle(
+                                      color: Colors.amberAccent,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
@@ -1405,6 +1535,35 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                         ],
                       ),
                     ),
+                    if (cart.items.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: () async {
+                          final held = await showHoldBillDialog(context, ref);
+                          if (held != null && context.mounted) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: AppTheme.warningFg,
+                                content: Text(
+                                  s.t(
+                                    'Held "${held.label}" — ready for next customer!',
+                                    '"${held.label}" තාවකාලිකව තැබුවා — ඊළඟ බිල දාන්න!',
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(
+                          Icons.pause_circle_outline_rounded,
+                          color: AppTheme.warningFg,
+                          size: 18,
+                        ),
+                        label: Text(
+                          s.t('Hold', 'තියාගන්න'),
+                          style: const TextStyle(color: AppTheme.warningFg),
+                        ),
+                      ),
                     TextButton.icon(
                       onPressed: () {
                         ref.read(cartProvider.notifier).clearCart();
@@ -1412,9 +1571,9 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                       },
                       icon: const Icon(Icons.delete_sweep_outlined,
                           color: AppTheme.dangerFg, size: 18),
-                      label: const Text(
-                        'Clear',
-                        style: TextStyle(color: AppTheme.dangerFg),
+                      label: Text(
+                        s.t('Clear', 'මකන්න'),
+                        style: const TextStyle(color: AppTheme.dangerFg),
                       ),
                     ),
                   ],

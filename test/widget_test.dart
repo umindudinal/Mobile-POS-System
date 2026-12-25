@@ -14,8 +14,10 @@ import 'package:pos_system/features/auth/presentation/forgot_password_screen.dar
 import 'package:pos_system/features/auth/presentation/shop_switch_screen.dart';
 import 'package:pos_system/features/auth/providers/shop_switch_provider.dart';
 import 'package:pos_system/features/billing/presentation/widgets/bill_receipt_dialog.dart';
+import 'package:pos_system/features/billing/presentation/widgets/held_bills_sheet.dart';
 import 'package:pos_system/features/billing/presentation/widgets/weight_input_dialog.dart';
 import 'package:pos_system/features/billing/providers/cart_provider.dart';
+import 'package:pos_system/features/billing/providers/held_bills_provider.dart';
 import 'package:pos_system/features/credit_ledger/presentation/customer_detail_screen.dart';
 import 'package:pos_system/features/credit_ledger/presentation/record_payment_dialog.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
@@ -1466,5 +1468,105 @@ void main() {
     expect(find.text('1 Bills'), findsOneWidget);
     expect(find.text('POS1-QR-01'), findsOneWidget);
     expect(find.text('POS1-CARD-01'), findsNothing);
+  });
+
+  test('HeldBillsNotifier parks carts and CartNotifier restores them cleanly',
+      () {
+    final heldNotifier = HeldBillsNotifier();
+    final cartNotifier = CartNotifier();
+
+    cartNotifier.addItem(
+      productId: 'p1',
+      name: 'Sugar',
+      unit: 'kg',
+      unitPrice: 270,
+      costPrice: 240,
+      maxStock: 10,
+      qty: 2,
+    );
+    cartNotifier.setDiscount(40);
+
+    final held = heldNotifier.holdCart(cartNotifier.state, note: 'Uncle Nimal');
+    expect(held, isNotNull);
+    expect(held!.label, 'Uncle Nimal');
+    expect(held.totalAmount, 500);
+    expect(heldNotifier.state.length, 1);
+
+    // Clear active cart for next customer
+    cartNotifier.clearCart();
+    expect(cartNotifier.state.items, isEmpty);
+
+    // Resume held bill
+    cartNotifier.restoreFromHeldBill(
+      items: held.items,
+      discount: held.discount,
+    );
+    heldNotifier.removeHeldBill(held.id);
+
+    expect(heldNotifier.state, isEmpty);
+    expect(cartNotifier.state.items.length, 1);
+    expect(cartNotifier.state.discount, 40);
+    expect(cartNotifier.state.totalAmount, 500);
+  });
+
+  testWidgets('HeldBillsBottomSheet resumes a parked bill into the active cart',
+      (WidgetTester tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        productsListProvider.overrideWith((ref) => Stream.value(const [])),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(cartProvider.notifier).addItem(
+          productId: 'p1',
+          name: 'Samba Rice',
+          unit: 'kg',
+          unitPrice: 250,
+          costPrice: 215,
+          maxStock: 20,
+          qty: 2,
+        );
+    final held = container
+        .read(heldBillsProvider.notifier)
+        .holdCart(container.read(cartProvider), note: 'Customer #1');
+    container.read(cartProvider.notifier).clearCart();
+    expect(held, isNotNull);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => const HeldBillsBottomSheet(),
+                  );
+                },
+                child: const Text('Open Held'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Held'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Held Bills'), findsOneWidget);
+    expect(find.text('Customer #1'), findsOneWidget);
+    expect(find.text('Rs. 500.00'), findsOneWidget);
+
+    await tester.tap(find.text('Resume Bill'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(heldBillsProvider), isEmpty);
+    expect(container.read(cartProvider).items.length, 1);
+    expect(container.read(cartProvider).totalAmount, 500);
   });
 }

@@ -8,6 +8,8 @@ import 'package:pos_system/core/network/connectivity_provider.dart';
 import 'package:pos_system/core/services/sync_service.dart';
 import 'package:pos_system/core/utils/scale_barcode_parser.dart';
 import 'package:pos_system/features/auth/providers/auth_provider.dart';
+import 'package:pos_system/features/auth/presentation/forgot_password_screen.dart';
+import 'package:pos_system/features/auth/presentation/reset_password_screen.dart';
 import 'package:pos_system/features/auth/presentation/shop_switch_screen.dart';
 import 'package:pos_system/features/auth/providers/shop_switch_provider.dart';
 import 'package:pos_system/features/billing/presentation/widgets/weight_input_dialog.dart';
@@ -22,6 +24,32 @@ import 'package:pos_system/features/settings/providers/owner_pin_provider.dart';
 import 'package:pos_system/features/settings/providers/shop_settings_provider.dart';
 import 'package:pos_system/shared/widgets/app_lock_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeAuthService extends Fake implements AuthService {
+  String? resetEmailSent;
+  String? verifiedEmail;
+  String? verifiedCode;
+  String? updatedPassword;
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    resetEmailSent = email.trim();
+  }
+
+  @override
+  Future<void> verifyRecoveryCode({
+    required String email,
+    required String code,
+  }) async {
+    verifiedEmail = email.trim();
+    verifiedCode = code.trim();
+  }
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    updatedPassword = newPassword;
+  }
+}
 
 class _FakeSyncService extends Fake implements SyncService {
   int totalLocalCount;
@@ -764,5 +792,124 @@ void main() {
     );
     addTearDown(offlineContainer.dispose);
     expect(offlineContainer.read(isOnlineProvider), isFalse);
+  });
+
+  testWidgets('ForgotPasswordScreen completes 3-step email -> OTP -> new password flow',
+      (WidgetTester tester) async {
+    final fakeAuth = _FakeAuthService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentAuthUserProvider.overrideWithValue(null),
+          authServiceProvider.overrideWithValue(fakeAuth),
+        ],
+        child: const GroceryPosApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Type email on LoginScreen and tap Forgot Password?
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email Address'),
+      'owner@shop.lk',
+    );
+    await tester.tap(find.text('Forgot Password?'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+    expect(find.text('owner@shop.lk'), findsOneWidget);
+
+    // Step 1: Send Reset Email
+    await tester.tap(find.text('Send Reset Email'));
+    await tester.pumpAndSettle();
+
+    expect(fakeAuth.resetEmailSent, 'owner@shop.lk');
+    expect(find.text('Check Your Email'), findsOneWidget);
+
+    // Step 2: Enter OTP recovery code and verify
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Recovery Code (OTP)'),
+      '654321',
+    );
+    await tester.tap(find.text('Verify Code'));
+    await tester.pumpAndSettle();
+
+    expect(fakeAuth.verifiedEmail, 'owner@shop.lk');
+    expect(fakeAuth.verifiedCode, '654321');
+    expect(find.text('Create New Password'), findsOneWidget);
+
+    // Step 3: Set New Password
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'New Password'),
+      'newSecret123',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Confirm New Password'),
+      'newSecret123',
+    );
+    await tester.tap(find.text('Update Password'));
+    await tester.pumpAndSettle();
+
+    expect(fakeAuth.updatedPassword, 'newSecret123');
+    expect(find.byType(ForgotPasswordScreen), findsNothing);
+  });
+
+  testWidgets('GroceryPosApp shows ResetPasswordScreen when passwordRecovery is active',
+      (WidgetTester tester) async {
+    final fakeAuth = _FakeAuthService();
+    final container = ProviderContainer(
+      overrides: [
+        currentAuthUserProvider.overrideWithValue(
+          const AuthUserInfo(id: 'user-1', email: 'owner@grocery.lk'),
+        ),
+        authServiceProvider.overrideWithValue(fakeAuth),
+        productsListProvider.overrideWith((ref) => Stream.value(const [])),
+        categoriesListProvider.overrideWith((ref) => Stream.value(const [])),
+        customersListProvider.overrideWith((ref) => Stream.value(const [])),
+        isOnlineProvider.overrideWithValue(true),
+        syncStatusProvider.overrideWith(
+          (ref) async => const SyncStatusInfo(pendingCount: 0),
+        ),
+        dailyReportProvider.overrideWith(
+          (ref) async => const DailyReportData(
+            totalSales: 0,
+            totalProfit: 0,
+            billCount: 0,
+            totalCreditBalance: 0,
+            lowStockProducts: [],
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(passwordRecoveryProvider.notifier).markRecoveryPending();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const GroceryPosApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    expect(find.text('Create Your New Password'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'New Password'),
+      'shopPass99',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Confirm New Password'),
+      'shopPass99',
+    );
+    await tester.tap(find.text('Update Password'));
+    await tester.pumpAndSettle();
+
+    expect(fakeAuth.updatedPassword, 'shopPass99');
+    expect(container.read(passwordRecoveryProvider), isFalse);
+    expect(find.byType(ResetPasswordScreen), findsNothing);
   });
 }

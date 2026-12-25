@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../providers/auth_provider.dart';
 import '../providers/shop_switch_provider.dart';
+import 'forgot_password_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -78,8 +79,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final s = ref.read(appStringsProvider);
         setState(() {
-          _errorMessage = AuthService.friendlyError(e);
+          _errorMessage = AuthService.friendlyError(e, isSi: s.isSi);
         });
       }
     } finally {
@@ -89,84 +91,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  Future<void> _showForgotPasswordDialog() async {
-    final s = ref.read(appStringsProvider);
-    final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(
-          s.t('Reset Password', 'Password Reset කරන්න'),
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+  Future<void> _openForgotPassword() async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordScreen(
+          initialEmail: _emailCtrl.text.trim(),
         ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                s.t(
-                  'Enter your email address. We will send you a password reset link.',
-                  'ඔබේ Email ලිපිනය ඇතුළත් කරන්න. Password reset link එකක් එවනු ඇත.',
-                ),
-                style:
-                    const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: resetEmailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(
-                  labelText: s.t('Email', 'Email ලිපිනය'),
-                  prefixIcon: const Icon(Icons.email_outlined),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(s.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(s.t('Send Link', 'Link එක යවන්න')),
-          ),
-        ],
       ),
     );
-
-    final email = resetEmailCtrl.text.trim();
-    resetEmailCtrl.dispose();
-
-    if (submitted == true && email.isNotEmpty) {
-      try {
-        await ref.read(authServiceProvider).sendPasswordReset(email);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: AppTheme.primaryGreen,
-              content: Text(
-                s.t(
-                  'Password reset email sent. Please check your inbox.',
-                  'Password reset email එක යැව්වා. Inbox බලන්න.',
-                ),
-              ),
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: AppTheme.dangerFg,
-              content: Text(AuthService.friendlyError(e)),
-            ),
-          );
-        }
-      }
-    }
   }
 
   @override
@@ -473,9 +406,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               Align(
                                 alignment: Alignment.centerRight,
                                 child: TextButton(
-                                  onPressed: _isSubmitting
-                                      ? null
-                                      : _showForgotPasswordDialog,
+                                  onPressed:
+                                      _isSubmitting ? null : _openForgotPassword,
                                   child: Text(
                                     s.t('Forgot Password?', 'Password අමතකද?'),
                                   ),

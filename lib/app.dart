@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/l10n/app_language_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/login_screen.dart';
+import 'features/auth/presentation/reset_password_screen.dart';
 import 'features/auth/presentation/shop_switch_screen.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/providers/shop_switch_provider.dart';
@@ -78,6 +79,7 @@ class _GroceryPosAppState extends ConsumerState<GroceryPosApp>
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentAuthUserProvider);
+    final isPasswordRecovery = ref.watch(passwordRecoveryProvider);
     final pinState = ref.watch(ownerPinProvider);
     final switchState = ref.watch(shopSwitchProvider);
 
@@ -86,7 +88,9 @@ class _GroceryPosAppState extends ConsumerState<GroceryPosApp>
     final isVerified = user != null && switchState.isVerifiedFor(user.id);
 
     Widget home;
-    if (user == null) {
+    if (isPasswordRecovery) {
+      home = const ResetPasswordScreen();
+    } else if (user == null) {
       home = const LoginScreen();
     } else if (isVerified) {
       home = const _MainShell();
@@ -102,7 +106,7 @@ class _GroceryPosAppState extends ConsumerState<GroceryPosApp>
         return Stack(
           children: [
             ?child,
-            if (isVerified && pinState.isLocked)
+            if (!isPasswordRecovery && isVerified && pinState.isLocked)
               const Positioned.fill(child: AppLockScreen()),
           ],
         );

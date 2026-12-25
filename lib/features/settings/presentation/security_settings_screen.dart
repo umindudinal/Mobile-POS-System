@@ -4,6 +4,8 @@ import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../../shared/widgets/pin_pad_dialog.dart';
+import '../../auth/presentation/reset_password_screen.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../providers/owner_pin_provider.dart';
 import 'widgets/receipt_preview_card.dart';
 
@@ -238,6 +240,63 @@ class _SecuritySettingsScreenState
               ],
             ],
           ),
+          if (ref.watch(currentAuthUserProvider) != null) ...[
+            const SizedBox(height: 14),
+            SettingsSectionCard(
+              title: s.t('Account Password', 'ගිණුමේ Password'),
+              subtitle: s.t(
+                'Update the password used to sign in to your shop account',
+                'ඔබේ කඩේ ගිණුමට sign in වෙන password එක වෙනස් කරන්න',
+              ),
+              icon: Icons.key_rounded,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.lock_reset_rounded,
+                      color: AppTheme.primaryGreen,
+                    ),
+                  ),
+                  title: Text(
+                    s.t('Change Account Password', 'Account Password වෙනස් කරන්න'),
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    ref.watch(currentAuthUserProvider)!.email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppTheme.textSecondary,
+                  ),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            const ResetPasswordScreen(isFromSettings: true),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
           SettingsSectionCard(
             title: s.t('Data Privacy & Multi-Shop Isolation', 'දත්ත ආරක්ෂාව'),

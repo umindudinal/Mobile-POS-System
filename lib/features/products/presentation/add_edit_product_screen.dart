@@ -8,6 +8,7 @@ import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../billing/presentation/barcode_scanner_sheet.dart';
 import '../../reports/providers/reports_provider.dart';
@@ -321,13 +322,19 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     final profit = price - cost;
     final marginPct = price > 0 ? (profit / price) * 100 : 0.0;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          isEdit
-              ? s.t('Edit Product', 'භාණ්ඩය සංස්කරණය')
-              : s.t('Add Product', 'නව භාණ්ඩයක්'),
-        ),
+    final screenTitle = isEdit
+        ? s.t('Edit Product', 'භාණ්ඩය සංස්කරණය')
+        : s.t('Add Product', 'නව භාණ්ඩයක්');
+
+    return OwnerLockGate(
+      screenTitle: screenTitle,
+      lockedDescription: s.t(
+        'Adding or editing products and viewing cost prices requires Owner PIN in Cashier Mode.',
+        'Cashier Mode හිදී භාණ්ඩ එකතු/සංස්කරණය කිරීමට සහ ගත්ත මිල බැලීමට Owner PIN එක අවශ්‍යයි.',
+      ),
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(screenTitle),
         actions: [
           if (_batchAddedCount > 0)
             Padding(
@@ -712,6 +719,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             ],
           ],
         ),
+      ),
       ),
     );
   }

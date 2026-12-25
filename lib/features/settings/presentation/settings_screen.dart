@@ -103,13 +103,19 @@ class SettingsScreen extends ConsumerWidget {
             ? AppTheme.warningFg
             : AppTheme.primaryDark;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.settingsTitle),
-        actions: const [
-          OwnerLockActionButton(),
-        ],
+    return OwnerLockGate(
+      screenTitle: s.settingsTitle,
+      lockedDescription: s.t(
+        'Shop settings, security PIN, cloud backup, and account options are restricted to the Owner.',
+        'කඩේ සැකසුම්, Security PIN, Cloud Backup සහ ගිණුම් විස්තර අයිතිකරුට පමණක් සීමා වේ.',
       ),
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(s.settingsTitle),
+          actions: const [
+            OwnerLockActionButton(),
+          ],
+        ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
@@ -273,15 +279,21 @@ class SettingsScreen extends ConsumerWidget {
                       : AppTheme.textSecondary,
                   title: s.securityPrivacyTitle,
                   subtitle: s.t(
-                    'POS App PIN lock, auto-lock timer & data privacy',
-                    'POS App PIN Lock, Auto-Lock Timer සහ දත්ත ආරක්ෂාව',
+                    'Cashier Mode, Owner PIN lock, auto-lock & data privacy',
+                    'Cashier Mode, Owner PIN Lock, Auto-Lock සහ දත්ත ආරක්ෂාව',
                   ),
-                  badgeLabel: pinState.isEnabled ? 'PIN ON' : 'PIN OFF',
+                  badgeLabel: pinState.isEnabled
+                      ? (pinState.cashierModeEnabled ? 'Cashier ON' : 'PIN ON')
+                      : 'PIN OFF',
                   badgeBg: pinState.isEnabled
-                      ? AppTheme.primaryLight
+                      ? (pinState.cashierModeEnabled
+                          ? AppTheme.warningBg
+                          : AppTheme.primaryLight)
                       : AppTheme.surfaceBg,
                   badgeFg: pinState.isEnabled
-                      ? AppTheme.primaryDark
+                      ? (pinState.cashierModeEnabled
+                          ? AppTheme.warningFg
+                          : AppTheme.primaryDark)
                       : AppTheme.textSecondary,
                   onTap: () {
                     Navigator.push(
@@ -382,6 +394,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

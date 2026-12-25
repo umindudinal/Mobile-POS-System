@@ -22,11 +22,13 @@ import 'package:pos_system/features/credit_ledger/presentation/customer_detail_s
 import 'package:pos_system/features/credit_ledger/presentation/record_payment_dialog.dart';
 import 'package:pos_system/features/credit_ledger/providers/credit_provider.dart';
 import 'package:pos_system/features/products/presentation/add_edit_product_screen.dart';
+import 'package:pos_system/features/products/presentation/products_screen.dart';
 import 'package:pos_system/features/products/providers/categories_provider.dart';
 import 'package:pos_system/features/products/providers/product_list_provider.dart';
 import 'package:pos_system/features/reports/presentation/bill_history_screen.dart';
 import 'package:pos_system/features/reports/presentation/daily_report_screen.dart';
 import 'package:pos_system/features/reports/providers/reports_provider.dart';
+import 'package:pos_system/features/settings/presentation/settings_screen.dart';
 import 'package:pos_system/features/settings/providers/owner_pin_provider.dart';
 import 'package:pos_system/features/settings/providers/shop_settings_provider.dart';
 import 'package:pos_system/shared/widgets/app_lock_screen.dart';
@@ -183,7 +185,8 @@ void main() {
     // 2. Navigate to Security & Privacy
     await tester.tap(find.text('Security & Privacy'));
     await tester.pumpAndSettle();
-    expect(find.text('POS App PIN Lock (Auto-Lock)'), findsOneWidget);
+    expect(find.text('Cashier Mode vs Owner Mode'), findsOneWidget);
+    expect(find.text('Owner PIN & Auto-Lock'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -1568,5 +1571,182 @@ void main() {
     expect(container.read(heldBillsProvider), isEmpty);
     expect(container.read(cartProvider).items.length, 1);
     expect(container.read(cartProvider).totalAmount, 500);
+  });
+
+  test('OwnerPinNotifier Cashier Mode restricts staff without full-screen lock',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final notifier = OwnerPinNotifier();
+
+    await notifier.setPin('1234');
+    await notifier.setCashierMode(true);
+    await notifier.setAutoLockSeconds(30);
+
+    // Owner stays unlocked right after enabling in Security Settings
+    expect(notifier.state.isEnabled, isTrue);
+    expect(notifier.state.cashierModeEnabled, isTrue);
+    expect(notifier.state.isLocked, isFalse);
+    expect(notifier.state.isCashierRestricted, isFalse);
+    expect(notifier.state.isOwnerUnlockedInCashierMode, isTrue);
+
+    // Switching to Cashier Mode restricts owner areas without blocking app open
+    notifier.lock();
+    expect(notifier.state.isLocked, isFalse);
+    expect(notifier.state.isCashierRestricted, isTrue);
+
+    // Wrong PIN stays in Cashier Mode
+    expect(notifier.unlockWithPin('9999'), isFalse);
+    expect(notifier.state.isCashierRestricted, isTrue);
+
+    // Correct PIN unlocks Owner Mode
+    expect(notifier.unlockWithPin('1234'), isTrue);
+    expect(notifier.state.isCashierRestricted, isFalse);
+    expect(notifier.state.isOwnerUnlockedInCashierMode, isTrue);
+
+    // Background timeout drops Owner Mode back into Cashier Mode
+    final bgAt = DateTime(2026, 12, 25, 10, 0, 0);
+    expect(
+      notifier.lockIfTimedOut(bgAt, now: bgAt.add(const Duration(seconds: 31))),
+      isTrue,
+    );
+    expect(notifier.state.isCashierRestricted, isTrue);
+    expect(notifier.state.isLocked, isFalse);
+
+    // Disabling PIN clears Cashier Mode too
+    await notifier.disablePin();
+    expect(notifier.state.isEnabled, isFalse);
+    expect(notifier.state.cashierModeEnabled, isFalse);
+    expect(notifier.state.isCashierRestricted, isFalse);
+  });
+
+  testWidgets(
+      'Cashier Mode hides product profit and add/edit actions until Owner PIN unlocked',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sampleProduct = Product(
+      id: 'p1',
+      categoryId: null,
+      name: 'Samba Rice',
+      barcode: '12345',
+      unit: 'kg',
+      costPrice: 200,
+      sellingPrice: 260,
+      stockQty: 25,
+      lowStockAlert: 5,
+      isActive: true,
+      updatedAt: DateTime(2026, 12, 25),
+      isSynced: true,
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        productsListProvider.overrideWith((ref) => Stream.value([sampleProduct])),
+        categoriesListProvider.overrideWith((ref) => Stream.value(const [])),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(ownerPinProvider.notifier).setPin('1234');
+    await container.read(ownerPinProvider.notifier).setCashierMode(true);
+    container.read(ownerPinProvider.notifier).lock();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: ProductsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Cashier sees product name & selling price, NOT profit or Add Product FAB
+    expect(find.text('Samba Rice'), findsOneWidget);
+    expect(find.text('Rs. 260.00 / kg'), findsOneWidget);
+    expect(find.textContaining('+Rs. 60.00'), findsNothing);
+    expect(find.text('Add Product'), findsNothing);
+    expect(find.text('Cashier'), findsOneWidget);
+
+    // Unlocking Owner Mode reveals profit & Add Product FAB
+    container.read(ownerPinProvider.notifier).unlockWithPin('1234');
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('+Rs. 60.00'), findsOneWidget);
+    expect(find.text('Add Product'), findsOneWidget);
+    expect(find.text('Owner'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Cashier Mode locks DailyReportScreen and SettingsScreen behind Owner PIN',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const sampleReport = DailyReportData(
+      totalSales: 5000,
+      totalProfit: 1000,
+      billCount: 4,
+      totalCreditBalance: 500,
+      lowStockProducts: [],
+      cashSales: 4500,
+      creditSales: 500,
+      creditCollections: 0,
+      totalDiscounts: 0,
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        dailyReportProvider.overrideWith((ref) async => sampleReport),
+        currentAuthUserProvider.overrideWithValue(null),
+        isOnlineProvider.overrideWithValue(true),
+        syncStatusProvider.overrideWith(
+          (ref) async => const SyncStatusInfo(pendingCount: 0),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(ownerPinProvider.notifier).setPin('1234');
+    await container.read(ownerPinProvider.notifier).setCashierMode(true);
+    container.read(ownerPinProvider.notifier).lock();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: DailyReportScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Reports blocked in Cashier Mode
+    expect(find.text('Owner Access Only'), findsOneWidget);
+    expect(find.text('Cashier Mode Active'), findsOneWidget);
+    expect(find.text('Cash Drawer Summary'), findsNothing);
+
+    // Tap Enter Owner PIN and enter 1-2-3-4 via keypad
+    await tester.tap(find.text('Enter Owner PIN'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1'));
+    await tester.tap(find.text('2'));
+    await tester.tap(find.text('3'));
+    await tester.tap(find.text('4'));
+    await tester.pumpAndSettle();
+
+    // Reports unlocked!
+    expect(find.text('Cash Drawer Summary'), findsOneWidget);
+
+    // Locking back to Cashier Mode also gates SettingsScreen
+    container.read(ownerPinProvider.notifier).lock();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: SettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Owner Access Only'), findsOneWidget);
+    expect(find.text('SHOP & GENERAL'), findsNothing);
   });
 }

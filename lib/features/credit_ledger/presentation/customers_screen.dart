@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/whatsapp_helper.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../reports/providers/reports_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
 import '../providers/credit_provider.dart';
@@ -160,6 +161,9 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(s.t('Credit Book', 'ණය පොත')),
+        actions: const [
+          OwnerLockActionButton(),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'customers_fab',

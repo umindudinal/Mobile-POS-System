@@ -14,6 +14,7 @@ import '../../../core/utils/scale_barcode_parser.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/offline_banner.dart';
 import '../../../shared/widgets/owner_lock_gate.dart';
+import '../../../shared/widgets/pin_pad_dialog.dart';
 import '../../credit_ledger/presentation/customers_screen.dart';
 import '../../credit_ledger/providers/credit_provider.dart';
 import '../../products/presentation/add_edit_product_screen.dart';
@@ -22,6 +23,7 @@ import '../../products/providers/product_list_provider.dart';
 import '../../reports/providers/reports_provider.dart';
 import '../../settings/presentation/printer_setup_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
+import '../../settings/providers/owner_pin_provider.dart';
 import '../../settings/providers/shop_settings_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/checkout_provider.dart';
@@ -56,6 +58,17 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   Future<void> _loadSampleProducts() async {
     if (_isSeeding) return;
+    if (ref.read(ownerPinProvider).isCashierRestricted) {
+      final unlocked = await PinPadDialog.showVerify(
+        context,
+        ref,
+        title: ref.read(appStringsProvider).t(
+              'Owner PIN Required',
+              'Owner PIN අවශ්‍යයි',
+            ),
+      );
+      if (!unlocked || !mounted) return;
+    }
     setState(() => _isSeeding = true);
     try {
       final db = ref.read(appDatabaseProvider);

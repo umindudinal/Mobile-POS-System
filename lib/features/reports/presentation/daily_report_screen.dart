@@ -165,9 +165,17 @@ class DailyReportScreen extends ConsumerWidget {
       ReportPeriod.custom => s.t('Selected Period Sales', 'තෝරාගත් කාලයේ විකුණුම්'),
     };
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.t('Sales & Reports', 'විකුණුම් වාර්තා')),
+    final reportTitle = s.t('Sales & Reports', 'විකුණුම් වාර්තා');
+
+    return OwnerLockGate(
+      screenTitle: reportTitle,
+      lockedDescription: s.t(
+        'Sales totals, profit margins, and cash drawer reports are hidden in Cashier Mode. Enter Owner PIN to view.',
+        'Cashier Mode හිදී විකුණුම්, ලාභ සහ Cash Drawer වාර්තා සඟවා ඇත. බැලීමට Owner PIN එක ඇතුළත් කරන්න.',
+      ),
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(reportTitle),
         actions: [
           const OwnerLockActionButton(),
           if (reportAsync.asData?.value != null)
@@ -1033,6 +1041,7 @@ class DailyReportScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

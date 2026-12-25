@@ -7,6 +7,7 @@ import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/owner_lock_gate.dart';
 import '../../billing/presentation/widgets/bill_receipt_dialog.dart';
 import '../../billing/providers/cart_provider.dart';
 import '../../credit_ledger/providers/credit_provider.dart';
@@ -102,10 +103,21 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
     final startOfWeek = startOfToday.subtract(const Duration(days: 6));
     final dateFmt = DateFormat('MMM d, hh:mm a');
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.t('Bill History', 'පරණ බිල් (Bill History)')),
+    final historyTitle = s.t('Bill History', 'පරණ බිල් (Bill History)');
+
+    return OwnerLockGate(
+      screenTitle: historyTitle,
+      lockedDescription: s.t(
+        'Bill history and sales totals are restricted to the Owner in Cashier Mode.',
+        'Cashier Mode හිදී පරණ බිල් සහ විකුණුම් එකතුව බැලීම අයිතිකරුට පමණක් සීමා වේ.',
       ),
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(historyTitle),
+          actions: const [
+            OwnerLockActionButton(),
+          ],
+        ),
       body: salesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
@@ -547,6 +559,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
             ],
           );
         },
+      ),
       ),
     );
   }

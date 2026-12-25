@@ -9,7 +9,6 @@ import 'package:pos_system/core/services/sync_service.dart';
 import 'package:pos_system/core/utils/scale_barcode_parser.dart';
 import 'package:pos_system/features/auth/providers/auth_provider.dart';
 import 'package:pos_system/features/auth/presentation/forgot_password_screen.dart';
-import 'package:pos_system/features/auth/presentation/reset_password_screen.dart';
 import 'package:pos_system/features/auth/presentation/shop_switch_screen.dart';
 import 'package:pos_system/features/auth/providers/shop_switch_provider.dart';
 import 'package:pos_system/features/billing/presentation/widgets/weight_input_dialog.dart';
@@ -26,23 +25,25 @@ import 'package:pos_system/shared/widgets/app_lock_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAuthService extends Fake implements AuthService {
-  String? resetEmailSent;
+  String? resetSentEmail;
   String? verifiedEmail;
-  String? verifiedCode;
+  String? verifiedOtp;
   String? updatedPassword;
 
   @override
   Future<void> sendPasswordReset(String email) async {
-    resetEmailSent = email.trim();
+    resetSentEmail = email;
   }
 
   @override
-  Future<void> verifyRecoveryCode({
+  Future<void> verifyRecoveryOtpAndResetPassword({
     required String email,
-    required String code,
+    required String otp,
+    required String newPassword,
   }) async {
-    verifiedEmail = email.trim();
-    verifiedCode = code.trim();
+    verifiedEmail = email;
+    verifiedOtp = otp;
+    updatedPassword = newPassword;
   }
 
   @override
@@ -794,7 +795,7 @@ void main() {
     expect(offlineContainer.read(isOnlineProvider), isFalse);
   });
 
-  testWidgets('ForgotPasswordScreen completes 3-step email -> OTP -> new password flow',
+  testWidgets('ForgotPasswordScreen sends 6-digit OTP and resets password',
       (WidgetTester tester) async {
     final fakeAuth = _FakeAuthService();
 
@@ -809,64 +810,45 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Type email on LoginScreen and tap Forgot Password?
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Email Address'),
-      'owner@shop.lk',
+      'shop@grocery.lk',
     );
     await tester.tap(find.text('Forgot Password?'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ForgotPasswordScreen), findsOneWidget);
-    expect(find.text('owner@shop.lk'), findsOneWidget);
+    expect(find.text('shop@grocery.lk'), findsOneWidget);
 
-    // Step 1: Send Reset Email
-    await tester.tap(find.text('Send Reset Email'));
+    await tester.tap(find.text('Send Reset Code'));
     await tester.pumpAndSettle();
 
-    expect(fakeAuth.resetEmailSent, 'owner@shop.lk');
-    expect(find.text('Check Your Email'), findsOneWidget);
+    expect(fakeAuth.resetSentEmail, 'shop@grocery.lk');
+    expect(find.text('Enter Reset Code & New Password'), findsOneWidget);
 
-    // Step 2: Expand optional OTP code entry and verify
-    await tester.ensureVisible(find.text('Have a code?'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Have a code?'));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(
-      find.widgetWithText(TextFormField, 'Recovery Code (OTP)'),
-    );
-    await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Recovery Code (OTP)'),
-      '654321',
+      find.widgetWithText(TextFormField, 'Reset Code (OTP)'),
+      '12345678',
     );
-    await tester.ensureVisible(find.text('Verify Code'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Verify Code'));
-    await tester.pumpAndSettle();
-
-    expect(fakeAuth.verifiedEmail, 'owner@shop.lk');
-    expect(fakeAuth.verifiedCode, '654321');
-    expect(find.text('Create New Password'), findsOneWidget);
-
-    // Step 3: Set New Password
     await tester.enterText(
       find.widgetWithText(TextFormField, 'New Password'),
-      'newSecret123',
+      'newPass123',
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Confirm New Password'),
-      'newSecret123',
+      'newPass123',
     );
-    await tester.tap(find.text('Update Password'));
+
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Reset Password'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Reset Password'));
     await tester.pumpAndSettle();
 
-    expect(fakeAuth.updatedPassword, 'newSecret123');
-    expect(find.byType(ForgotPasswordScreen), findsNothing);
+    expect(fakeAuth.verifiedEmail, 'shop@grocery.lk');
+    expect(fakeAuth.verifiedOtp, '12345678');
+    expect(fakeAuth.updatedPassword, 'newPass123');
   });
 
-  testWidgets('GroceryPosApp shows ResetPasswordScreen when passwordRecovery is active',
+  testWidgets('GroceryPosApp opens Set New Password screen on password recovery link',
       (WidgetTester tester) async {
     final fakeAuth = _FakeAuthService();
     final container = ProviderContainer(
@@ -882,20 +864,11 @@ void main() {
         syncStatusProvider.overrideWith(
           (ref) async => const SyncStatusInfo(pendingCount: 0),
         ),
-        dailyReportProvider.overrideWith(
-          (ref) async => const DailyReportData(
-            totalSales: 0,
-            totalProfit: 0,
-            billCount: 0,
-            totalCreditBalance: 0,
-            lowStockProducts: [],
-          ),
-        ),
       ],
     );
     addTearDown(container.dispose);
 
-    container.read(passwordRecoveryProvider.notifier).markRecoveryPending();
+    container.read(passwordRecoveryProvider.notifier).startRecovery();
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -905,22 +878,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(ResetPasswordScreen), findsOneWidget);
-    expect(find.text('Create Your New Password'), findsOneWidget);
+    expect(find.text('Set New Password'), findsOneWidget);
+    expect(find.text('Create a New Password'), findsOneWidget);
 
     await tester.enterText(
       find.widgetWithText(TextFormField, 'New Password'),
-      'shopPass99',
+      'secure456',
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Confirm New Password'),
-      'shopPass99',
+      'secure456',
     );
     await tester.tap(find.text('Update Password'));
     await tester.pumpAndSettle();
 
-    expect(fakeAuth.updatedPassword, 'shopPass99');
+    expect(fakeAuth.updatedPassword, 'secure456');
     expect(container.read(passwordRecoveryProvider), isFalse);
-    expect(find.byType(ResetPasswordScreen), findsNothing);
   });
 }

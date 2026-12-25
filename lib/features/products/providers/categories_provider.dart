@@ -76,126 +76,142 @@ class CategoryActions {
     BuildContext context,
     WidgetRef ref,
   ) async {
-    final s = ref.read(appStringsProvider);
-    final ctrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
     final name = await showDialog<String>(
       context: context,
-      builder: (dialogCtx) {
-        return AlertDialog(
-          title: Row(
-            children: [
-              const Icon(Icons.category_outlined, color: AppTheme.primaryGreen),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  s.t('New Category', 'නව වර්ගයක් (Category)'),
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextFormField(
-                    controller: ctrl,
-                    autofocus: true,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: InputDecoration(
-                      labelText: s.t('Category Name', 'Category නම'),
-                      hintText: s.t(
-                        'e.g., Spices, Rice & Grains, Drinks',
-                        'උදා: කුළුබඩු (Spices), සහල්, බීම',
-                      ),
-                      prefixIcon: const Icon(Icons.label_outline_rounded),
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? s.t('Enter a category name', 'Category නම ඇතුළත් කරන්න')
-                        : null,
-                    onFieldSubmitted: (_) {
-                      if (formKey.currentState!.validate()) {
-                        Navigator.pop(dialogCtx, ctrl.text.trim());
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    s.t('Quick suggestions:', 'ඉක්මන් යෝජනා:'),
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: (s.isSi
-                            ? const [
-                                'කුළුබඩු (Spices)',
-                                'සහල් & ධාන්‍ය',
-                                'බීම & කිරි',
-                                'බේකරි & බිස්කට්',
-                                'ගෘහ භාණ්ඩ',
-                              ]
-                            : const [
-                                'Spices',
-                                'Rice & Grains',
-                                'Drinks & Dairy',
-                                'Bakery & Snacks',
-                                'Household',
-                              ])
-                        .map((item) {
-                      return ActionChip(
-                        label: Text(item, style: const TextStyle(fontSize: 11.5)),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () {
-                          ctrl.text = item;
-                          ctrl.selection = TextSelection.fromPosition(
-                            TextPosition(offset: item.length),
-                          );
-                        },
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.pop(dialogCtx, ctrl.text.trim());
-                }
-              },
-              child: Text(s.add),
-            ),
-          ],
-        );
-      },
+      builder: (_) => const _AddCategoryDialog(),
     );
 
-    ctrl.dispose();
     if (name == null || name.isEmpty) return null;
 
     final db = ref.read(appDatabaseProvider);
     final created = await createOrGet(db, name);
     ref.invalidate(syncStatusProvider);
     return created;
+  }
+}
+
+class _AddCategoryDialog extends ConsumerStatefulWidget {
+  const _AddCategoryDialog();
+
+  @override
+  ConsumerState<_AddCategoryDialog> createState() => _AddCategoryDialogState();
+}
+
+class _AddCategoryDialogState extends ConsumerState<_AddCategoryDialog> {
+  final _ctrl = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_formKey.currentState!.validate()) {
+      Navigator.pop(context, _ctrl.text.trim());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
+
+    return AlertDialog(
+      title: Row(
+        children: [
+          const Icon(Icons.category_outlined, color: AppTheme.primaryGreen),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              s.t('New Category', 'නව වර්ගයක් (Category)'),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                controller: _ctrl,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                  labelText: s.t('Category Name', 'Category නම'),
+                  hintText: s.t(
+                    'e.g., Spices, Rice & Grains, Drinks',
+                    'උදා: කුළුබඩු (Spices), සහල්, බීම',
+                  ),
+                  prefixIcon: const Icon(Icons.label_outline_rounded),
+                ),
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? s.t('Enter a category name', 'Category නම ඇතුළත් කරන්න')
+                    : null,
+                onFieldSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                s.t('Quick suggestions:', 'ඉක්මන් යෝජනා:'),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: (s.isSi
+                        ? const [
+                            'කුළුබඩු (Spices)',
+                            'සහල් & ධාන්‍ය',
+                            'බීම & කිරි',
+                            'බේකරි & බිස්කට්',
+                            'ගෘහ භාණ්ඩ',
+                          ]
+                        : const [
+                            'Spices',
+                            'Rice & Grains',
+                            'Drinks & Dairy',
+                            'Bakery & Snacks',
+                            'Household',
+                          ])
+                    .map((item) {
+                  return ActionChip(
+                    label: Text(item, style: const TextStyle(fontSize: 11.5)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () {
+                      _ctrl.text = item;
+                      _ctrl.selection = TextSelection.fromPosition(
+                        TextPosition(offset: item.length),
+                      );
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.cancel),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(s.add),
+        ),
+      ],
+    );
   }
 }

@@ -79,9 +79,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     } catch (e) {
       if (mounted) {
-        final s = ref.read(appStringsProvider);
+        final isSi = ref.read(appStringsProvider).isSi;
         setState(() {
-          _errorMessage = AuthService.friendlyError(e, isSi: s.isSi);
+          _errorMessage = AuthService.friendlyError(e, isSi: isSi);
         });
       }
     } finally {
@@ -91,8 +91,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  Future<void> _openForgotPassword() async {
-    await Navigator.push<bool>(
+  void _openForgotPassword() {
+    Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ForgotPasswordScreen(
@@ -406,8 +406,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               Align(
                                 alignment: Alignment.centerRight,
                                 child: TextButton(
-                                  onPressed:
-                                      _isSubmitting ? null : _openForgotPassword,
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : _openForgotPassword,
                                   child: Text(
                                     s.t('Forgot Password?', 'Password අමතකද?'),
                                   ),

@@ -1,17 +1,28 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/l10n/app_language_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../providers/auth_provider.dart';
 
-enum _ForgotStep { enterEmail, verifyCode, setNewPassword }
-
+/// Two-step Forgot Password & Reset Password screen:
+/// 1) Request a 6-digit recovery code (OTP) via email (Supabase + Gmail SMTP)
+/// 2) Verify the 6-digit code and set a new password right inside the app.
+///
+/// When [isRecoveryLinkMode] is true (opened via an email recovery link
+/// `AuthChangeEvent.passwordRecovery`), it goes straight to setting the new
+/// password for the active recovery session.
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   final String? initialEmail;
+  final bool isRecoveryLinkMode;
 
-  const ForgotPasswordScreen({super.key, this.initialEmail});
+  const ForgotPasswordScreen({
+    super.key,
+    this.initialEmail,
+    this.isRecoveryLinkMode = false,
+  });
 
   @override
   ConsumerState<ForgotPasswordScreen> createState() =>
@@ -20,36 +31,37 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _emailFormKey = GlobalKey<FormState>();
-  final _codeFormKey = GlobalKey<FormState>();
-  final _passFormKey = GlobalKey<FormState>();
+  final _resetFormKey = GlobalKey<FormState>();
 
   late final TextEditingController _emailCtrl;
-  final _codeCtrl = TextEditingController();
-  final _newPassCtrl = TextEditingController();
-  final _confirmPassCtrl = TextEditingController();
+  final _otpCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  final _confirmPasswordCtrl = TextEditingController();
 
-  _ForgotStep _step = _ForgotStep.enterEmail;
-  bool _isBusy = false;
+  bool _codeSent = false;
   bool _obscurePassword = true;
-  bool _showOtpEntry = false;
-  String? _errorMessage;
-  String? _infoMessage;
+  bool _isSubmitting = false;
   int _resendCooldown = 0;
   Timer? _cooldownTimer;
+  String? _errorMessage;
+  String? _infoMessage;
 
   @override
   void initState() {
     super.initState();
-    _emailCtrl = TextEditingController(text: widget.initialEmail?.trim() ?? '');
+    _emailCtrl = TextEditingController(text: widget.initialEmail ?? '');
+    if (widget.isRecoveryLinkMode) {
+      _codeSent = true;
+    }
   }
 
   @override
   void dispose() {
     _cooldownTimer?.cancel();
     _emailCtrl.dispose();
-    _codeCtrl.dispose();
-    _newPassCtrl.dispose();
-    _confirmPassCtrl.dispose();
+    _otpCtrl.dispose();
+    _passwordCtrl.dispose();
+    _confirmPasswordCtrl.dispose();
     super.dispose();
   }
 
@@ -70,671 +82,542 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     });
   }
 
-  Future<void> _sendResetEmail({bool isResend = false}) async {
-    if (!isResend && !_emailFormKey.currentState!.validate()) return;
-    if (_isBusy) return;
+  Future<void> _sendResetCode() async {
+    if (!_codeSent && !_emailFormKey.currentState!.validate()) return;
+    if (_isSubmitting) return;
 
     final s = ref.read(appStringsProvider);
-    setState(() {
-      _isBusy = true;
-      _errorMessage = null;
-      _infoMessage = null;
-    });
-
-    try {
-      await ref.read(authServiceProvider).sendPasswordReset(_emailCtrl.text);
-      if (!mounted) return;
-      _startCooldown();
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
       setState(() {
-        _step = _ForgotStep.verifyCode;
-        _infoMessage = s.t(
-          'Password reset link sent to ${_emailCtrl.text.trim()}. Open your inbox and click "Reset password".',
-          '${_emailCtrl.text.trim()} වෙත reset link එක යැව්වා. Inbox එක open කරලා "Reset password" click කරන්න.',
+        _errorMessage = s.t(
+          'Enter a valid email address.',
+          'වලංගු Email ලිපිනයක් ඇතුළත් කරන්න.',
         );
       });
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = AuthService.friendlyError(e, isSi: s.isSi);
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
+      return;
     }
-  }
-
-  Future<void> _verifyCode() async {
-    if (!_codeFormKey.currentState!.validate() || _isBusy) return;
-    final s = ref.read(appStringsProvider);
 
     setState(() {
-      _isBusy = true;
+      _isSubmitting = true;
       _errorMessage = null;
       _infoMessage = null;
     });
 
     try {
-      // Mark recovery pending so GroceryPosApp does not bypass straight to POS
-      // when Supabase emits a signed-in recovery session.
-      ref.read(passwordRecoveryProvider.notifier).markRecoveryPending();
-      await ref.read(authServiceProvider).verifyRecoveryCode(
-            email: _emailCtrl.text,
-            code: _codeCtrl.text,
+      await ref.read(authServiceProvider).sendPasswordReset(email);
+      if (mounted) {
+        setState(() {
+          _codeSent = true;
+          _infoMessage = s.t(
+            'Reset code sent to $email. Check your inbox (and Spam folder).',
+            '$email වෙත Reset Code එක යැව්වා. ඔබේ Inbox (හෝ Spam) පරීක්ෂා කරන්න.',
           );
-      if (!mounted) return;
-      setState(() {
-        _step = _ForgotStep.setNewPassword;
-        _infoMessage = s.t(
-          'Code verified! Enter your new password below.',
-          'Code එක තහවුරු වුණා! පහතින් අලුත් Password එක ඇතුළත් කරන්න.',
-        );
-      });
+        });
+        _startCooldown();
+      }
     } catch (e) {
-      ref.read(passwordRecoveryProvider.notifier).clear();
       if (mounted) {
         setState(() {
           _errorMessage = AuthService.friendlyError(e, isSi: s.isSi);
         });
       }
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
-  Future<void> _saveNewPassword() async {
-    if (!_passFormKey.currentState!.validate() || _isBusy) return;
-    final s = ref.read(appStringsProvider);
+  Future<void> _submitNewPassword() async {
+    if (!_resetFormKey.currentState!.validate() || _isSubmitting) return;
 
+    final s = ref.read(appStringsProvider);
     setState(() {
-      _isBusy = true;
+      _isSubmitting = true;
       _errorMessage = null;
       _infoMessage = null;
     });
 
+    final recoveryNotifier = ref.read(passwordRecoveryProvider.notifier);
+
     try {
-      await ref.read(authServiceProvider).updatePassword(_newPassCtrl.text);
-      ref.read(passwordRecoveryProvider.notifier).clear();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppTheme.primaryGreen,
-          content: Text(
-            s.t(
-              'Password updated successfully!',
-              'Password එක සාර්ථකව වෙනස් කළා!',
+      if (widget.isRecoveryLinkMode) {
+        await ref.read(authServiceProvider).updatePassword(_passwordCtrl.text);
+        recoveryNotifier.clearRecovery();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppTheme.primaryGreen,
+              content: Text(
+                s.t(
+                  'Password updated successfully!',
+                  'Password එක සාර්ථකව වෙනස් කළා!',
+                ),
+              ),
             ),
-          ),
-        ),
-      );
-      Navigator.of(context).pop(true);
+          );
+        }
+      } else {
+        // Keep the app in recovery mode while verifyOTP establishes a session,
+        // so the screen does not jump away before updateUser finishes.
+        recoveryNotifier.startRecovery();
+        await ref.read(authServiceProvider).verifyRecoveryOtpAndResetPassword(
+              email: _emailCtrl.text.trim(),
+              otp: _otpCtrl.text.trim(),
+              newPassword: _passwordCtrl.text,
+            );
+        recoveryNotifier.clearRecovery();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppTheme.primaryGreen,
+              content: Text(
+                s.t(
+                  'Password reset successful! You are now signed in.',
+                  'Password reset සාර්ථකයි! ඔබ දැන් POS වෙත පිවිසී ඇත.',
+                ),
+              ),
+            ),
+          );
+          Navigator.of(context).popUntil((route) => route.isFirst);
+        }
+      }
     } catch (e) {
+      // If OTP verification failed before any session existed, exit recovery
+      // mode so LoginScreen stays underneath cleanly.
+      final activeUser = ref.read(currentAuthUserProvider);
+      if (!widget.isRecoveryLinkMode && activeUser == null) {
+        recoveryNotifier.clearRecovery();
+      }
       if (mounted) {
         setState(() {
           _errorMessage = AuthService.friendlyError(e, isSi: s.isSi);
         });
       }
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
-  int get _stepIndex {
-    switch (_step) {
-      case _ForgotStep.enterEmail:
-        return 0;
-      case _ForgotStep.verifyCode:
-        return 1;
-      case _ForgotStep.setNewPassword:
-        return 2;
-    }
+  Future<void> _cancelRecoveryLinkMode() async {
+    ref.read(passwordRecoveryProvider.notifier).clearRecovery();
+    try {
+      await ref.read(authServiceProvider).signOut();
+    } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
+    final isLinkMode = widget.isRecoveryLinkMode;
+    final activeEmail = isLinkMode
+        ? (ref.watch(currentAuthUserProvider)?.email ?? '')
+        : _emailCtrl.text.trim();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.t('Forgot Password', 'Password අමතක වුණාද?')),
+        automaticallyImplyLeading: !isLinkMode,
+        title: Text(
+          isLinkMode
+              ? s.t('Set New Password', 'නව Password එක දාන්න')
+              : s.t('Reset Password', 'Password Reset කරන්න'),
+        ),
       ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Step indicator
-                  _StepProgressBar(
-                    currentStep: _stepIndex,
-                    labels: [
-                      s.t('Email', 'Email'),
-                      s.t('Verify', 'තහවුරු කරන්න'),
-                      s.t('New Password', 'නව Password'),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 58,
+                          height: 58,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryLight,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Icon(
+                            _codeSent
+                                ? Icons.mark_email_read_outlined
+                                : Icons.lock_reset_rounded,
+                            size: 30,
+                            color: AppTheme.primaryGreen,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        isLinkMode
+                            ? s.t('Create a New Password', 'නව මුරපදයක් සාදන්න')
+                            : _codeSent
+                                ? s.t(
+                                    'Enter Reset Code & New Password',
+                                    'Reset Code සහ නව Password ඇතුළත් කරන්න',
+                                  )
+                                : s.t(
+                                    'Forgot Your Password?',
+                                    'Password එක අමතක වුණාද?',
+                                  ),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        isLinkMode
+                            ? s.t(
+                                activeEmail.isNotEmpty
+                                    ? 'Set a new password for $activeEmail.'
+                                    : 'Enter a new password for your shop account.',
+                                activeEmail.isNotEmpty
+                                    ? '$activeEmail ගිණුම සඳහා නව password එකක් ඇතුළත් කරන්න.'
+                                    : 'ඔබේ කඩේ ගිණුම සඳහා නව password එකක් ඇතුළත් කරන්න.',
+                              )
+                            : _codeSent
+                                ? s.t(
+                                    'Enter the reset code sent to $activeEmail and choose a new password.',
+                                    '$activeEmail වෙත එවූ Reset Code එක සහ අලුත් password එක ඇතුළත් කරන්න.',
+                                  )
+                                : s.t(
+                                    'Enter your shop account email. We will send a password reset code to your inbox.',
+                                    'ඔබේ කඩේ account email ලිපිනය ඇතුළත් කරන්න. Password reset code එකක් ඔබේ email එකට එවනු ඇත.',
+                                  ),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.textSecondary,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
 
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Center(
-                            child: Container(
-                              width: 58,
-                              height: 58,
-                              decoration: BoxDecoration(
-                                color: AppTheme.primaryLight,
-                                borderRadius: BorderRadius.circular(18),
+                      if (_errorMessage != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.dangerBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                color: AppTheme.dangerFg,
+                                size: 20,
                               ),
-                              child: Icon(
-                                _step == _ForgotStep.enterEmail
-                                    ? Icons.mark_email_read_outlined
-                                    : _step == _ForgotStep.verifyCode
-                                        ? Icons.pin_outlined
-                                        : Icons.lock_reset_rounded,
-                                size: 30,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _errorMessage!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.dangerFg,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+
+                      if (_infoMessage != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryLight,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle_outline_rounded,
                                 color: AppTheme.primaryGreen,
+                                size: 20,
                               ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _infoMessage!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.primaryDark,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+
+                      if (!_codeSent) ...[
+                        Form(
+                          key: _emailFormKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextFormField(
+                                controller: _emailCtrl,
+                                keyboardType: TextInputType.emailAddress,
+                                autofillHints: const [AutofillHints.email],
+                                decoration: InputDecoration(
+                                  labelText: s.t('Email Address', 'Email ලිපිනය'),
+                                  hintText: 'shop@example.com',
+                                  prefixIcon: const Icon(Icons.email_outlined),
+                                ),
+                                validator: (v) {
+                                  final val = v?.trim() ?? '';
+                                  if (val.isEmpty || !val.contains('@')) {
+                                    return s.t(
+                                      'Enter a valid email address',
+                                      'වලංගු Email ලිපිනයක් ඇතුළත් කරන්න',
+                                    );
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 18),
+                              PrimaryButton(
+                                label: s.t('Send Reset Code', 'Reset Code යවන්න'),
+                                icon: Icons.send_rounded,
+                                isLoading: _isSubmitting,
+                                onPressed: _sendResetCode,
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton(
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : () {
+                                        if (_emailFormKey.currentState!
+                                            .validate()) {
+                                          setState(() {
+                                            _codeSent = true;
+                                            _errorMessage = null;
+                                            _infoMessage = null;
+                                          });
+                                        }
+                                      },
+                                child: Text(
+                                  s.t(
+                                    'Already have a reset code? Enter it',
+                                    'Reset code එක දැනටමත් තියෙනවාද? මෙතනින් දාන්න',
+                                  ),
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ] else ...[
+                        if (!isLinkMode) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.surfaceBg,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppTheme.borderSubtle),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.email_outlined,
+                                  size: 18,
+                                  color: AppTheme.primaryGreen,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    activeEmail,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : () {
+                                          setState(() {
+                                            _codeSent = false;
+                                            _errorMessage = null;
+                                            _infoMessage = null;
+                                          });
+                                        },
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  child: Text(s.t('Change', 'වෙනස් කරන්න')),
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 14),
-                          Text(
-                            _step == _ForgotStep.enterEmail
-                                ? s.t(
-                                    'Reset Your Password',
-                                    'Password එක Reset කරන්න',
-                                  )
-                                : _step == _ForgotStep.verifyCode
-                                    ? s.t(
-                                        'Check Your Email',
-                                        'ඔබේ Email Inbox බලන්න',
-                                      )
-                                    : s.t(
-                                        'Create New Password',
-                                        'නව Password එකක් සාදන්න',
-                                      ),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _step == _ForgotStep.enterEmail
-                                ? s.t(
-                                    'Enter your shop account email address. We will send you a password reset link.',
-                                    'ඔබේ කඩේ account email ලිපිනය ඇතුළත් කරන්න. අපි password reset link එකක් email කරන්නම්.',
-                                  )
-                                : _step == _ForgotStep.verifyCode
-                                    ? s.t(
-                                        'Open the email we sent to ${_emailCtrl.text.trim()} and click "Reset password". You will be brought back here to set a new password.',
-                                        '${_emailCtrl.text.trim()} වෙත එවපු email එකේ "Reset password" link එක click කරන්න. එවිට නව Password එක දාන්න මෙතනටම එනවා.',
-                                      )
-                                    : s.t(
-                                        'Choose a strong new password with at least 6 characters.',
-                                        'අවම වශයෙන් අකුරු 6ක නව Password එකක් තෝරන්න.',
-                                      ),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppTheme.textSecondary,
-                              height: 1.4,
-                            ),
-                          ),
-
-                          const SizedBox(height: 18),
-
-                          if (_errorMessage != null) ...[
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: AppTheme.dangerBg,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.error_outline_rounded,
-                                    color: AppTheme.dangerFg,
-                                    size: 20,
+                        ],
+                        Form(
+                          key: _resetFormKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (!isLinkMode) ...[
+                                TextFormField(
+                                  controller: _otpCtrl,
+                                  keyboardType: TextInputType.number,
+                                  textAlign: TextAlign.center,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(8),
+                                  ],
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 4,
+                                    fontFeatures: [FontFeature.tabularFigures()],
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      _errorMessage!,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.dangerFg,
-                                      ),
+                                  decoration: InputDecoration(
+                                    labelText: s.t(
+                                      'Reset Code (OTP)',
+                                      'Reset Code එක (OTP)',
                                     ),
+                                    hintText: '00000000',
+                                    prefixIcon: const Icon(Icons.pin_outlined),
                                   ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-
-                          if (_infoMessage != null) ...[
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: AppTheme.primaryLight,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.check_circle_outline_rounded,
-                                    color: AppTheme.primaryGreen,
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      _infoMessage!,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.primaryDark,
-                                      ),
+                                  validator: (v) {
+                                    final code = v?.trim() ?? '';
+                                    if (code.length < 6) {
+                                      return s.t(
+                                        'Enter the reset code from your email',
+                                        'Email එකට ආපු Reset Code එක ඇතුළත් කරන්න',
+                                      );
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              TextFormField(
+                                controller: _passwordCtrl,
+                                obscureText: _obscurePassword,
+                                autofillHints: const [AutofillHints.newPassword],
+                                decoration: InputDecoration(
+                                  labelText: s.t('New Password', 'නව මුරපදය (New Password)'),
+                                  prefixIcon: const Icon(Icons.lock_outline),
+                                  suffixIcon: IconButton(
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-
-                          if (_step == _ForgotStep.enterEmail)
-                            Form(
-                              key: _emailFormKey,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  TextFormField(
-                                    controller: _emailCtrl,
-                                    keyboardType: TextInputType.emailAddress,
-                                    autofocus: _emailCtrl.text.isEmpty,
-                                    decoration: InputDecoration(
-                                      labelText: s.t('Email Address', 'Email ලිපිනය'),
-                                      hintText: 'shop@example.com',
-                                      prefixIcon:
-                                          const Icon(Icons.email_outlined),
+                                    onPressed: () => setState(
+                                      () => _obscurePassword = !_obscurePassword,
                                     ),
-                                    validator: (v) {
-                                      final val = v?.trim() ?? '';
-                                      if (val.isEmpty || !val.contains('@')) {
-                                        return s.t(
-                                          'Enter a valid email address',
-                                          'වලංගු Email ලිපිනයක් ඇතුළත් කරන්න',
-                                        );
-                                      }
-                                      return null;
-                                    },
-                                    onFieldSubmitted: (_) => _sendResetEmail(),
-                                  ),
-                                  const SizedBox(height: 18),
-                                  PrimaryButton(
-                                    label: s.t(
-                                      'Send Reset Email',
-                                      'Reset Email යවන්න',
-                                    ),
-                                    icon: Icons.send_rounded,
-                                    isLoading: _isBusy,
-                                    onPressed: () => _sendResetEmail(),
-                                  ),
-                                ],
-                              ),
-                            )
-                          else if (_step == _ForgotStep.verifyCode)
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.surfaceBg,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: AppTheme.borderSubtle,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        s.t('Next steps:', 'ඊළඟ පියවර:'),
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        s.t(
-                                          '1. Open your email app (check Spam if not in Inbox).\n'
-                                              '2. Click the "Reset password" link.\n'
-                                              '3. Enter your new password when the app opens.',
-                                          '1. ඔබේ Email inbox එක (නැත්නම් Spam folder එක) බලන්න.\n'
-                                              '2. එහි ඇති "Reset password" link එක click කරන්න.\n'
-                                              '3. App එක open වුණාම නව Password එක ඇතුළත් කරන්න.',
-                                        ),
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          color: AppTheme.textSecondary,
-                                          height: 1.45,
-                                        ),
-                                      ),
-                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 14),
-                                OutlinedButton.icon(
-                                  onPressed: (_isBusy || _resendCooldown > 0)
-                                      ? null
-                                      : () => _sendResetEmail(isResend: true),
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize:
-                                        const Size(double.infinity, 46),
+                                validator: (v) {
+                                  if (v == null || v.length < 6) {
+                                    return s.t(
+                                      'Password must be at least 6 characters',
+                                      'Password එක අවම අකුරු 6ක් විය යුතුයි',
+                                    );
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _confirmPasswordCtrl,
+                                obscureText: _obscurePassword,
+                                decoration: InputDecoration(
+                                  labelText: s.t(
+                                    'Confirm New Password',
+                                    'නව Password නැවත ඇතුළත් කරන්න',
                                   ),
+                                  prefixIcon:
+                                      const Icon(Icons.lock_reset_outlined),
+                                ),
+                                validator: (v) {
+                                  if (v != _passwordCtrl.text) {
+                                    return s.t(
+                                      'Passwords do not match',
+                                      'Password දෙක සමාන නෑ',
+                                    );
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 18),
+                              PrimaryButton(
+                                label: isLinkMode
+                                    ? s.t('Update Password', 'Password Update කරන්න')
+                                    : s.t('Reset Password', 'Password Reset කරන්න'),
+                                icon: Icons.check_circle_outline_rounded,
+                                isLoading: _isSubmitting,
+                                onPressed: _submitNewPassword,
+                              ),
+                              const SizedBox(height: 10),
+                              if (!isLinkMode)
+                                TextButton.icon(
+                                  onPressed:
+                                      (_isSubmitting || _resendCooldown > 0)
+                                          ? null
+                                          : _sendResetCode,
                                   icon: const Icon(Icons.refresh_rounded,
-                                      size: 18),
+                                      size: 17),
                                   label: Text(
                                     _resendCooldown > 0
                                         ? s.t(
-                                            'Resend Email (${_resendCooldown}s)',
-                                            'නැවත යවන්න (${_resendCooldown}s)',
+                                            'Resend code in ${_resendCooldown}s',
+                                            'තත්පර $_resendCooldown කින් නැවත යවන්න',
                                           )
                                         : s.t(
-                                            'Resend Reset Email',
-                                            'Reset Email නැවත යවන්න',
+                                            'Resend Reset Code',
+                                            'Reset Code නැවත යවන්න',
                                           ),
+                                  ),
+                                )
+                              else
+                                TextButton(
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : _cancelRecoveryLinkMode,
+                                  child: Text(
+                                    s.t(
+                                      'Cancel & Return to Sign In',
+                                      'අවලංගු කර Sign In වෙත යන්න',
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    TextButton(
-                                      onPressed: _isBusy
-                                          ? null
-                                          : () {
-                                              setState(() {
-                                                _step = _ForgotStep.enterEmail;
-                                                _errorMessage = null;
-                                                _infoMessage = null;
-                                              });
-                                            },
-                                      child: Text(
-                                        s.t('Change Email', 'Email වෙනස් කරන්න'),
-                                      ),
-                                    ),
-                                    TextButton(
-                                      onPressed: _isBusy
-                                          ? null
-                                          : () => setState(
-                                                () => _showOtpEntry =
-                                                    !_showOtpEntry,
-                                              ),
-                                      child: Text(
-                                        _showOtpEntry
-                                            ? s.t('Hide Code', 'Code සඟවන්න')
-                                            : s.t(
-                                                'Have a code?',
-                                                'Code එකක් තියෙනවද?',
-                                              ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (_showOtpEntry) ...[
-                                  const Divider(height: 20),
-                                  Form(
-                                    key: _codeFormKey,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        TextFormField(
-                                          controller: _codeCtrl,
-                                          keyboardType: TextInputType.number,
-                                          autofocus: true,
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 4,
-                                          ),
-                                          decoration: InputDecoration(
-                                            labelText: s.t(
-                                              'Recovery Code (OTP)',
-                                              'Recovery Code එක',
-                                            ),
-                                            hintText: '123456',
-                                            prefixIcon:
-                                                const Icon(Icons.key_rounded),
-                                          ),
-                                          validator: (v) {
-                                            final val = v?.trim() ?? '';
-                                            if (val.length < 6) {
-                                              return s.t(
-                                                'Enter the recovery code from your email',
-                                                'Email එකේ ආපු recovery code එක ඇතුළත් කරන්න',
-                                              );
-                                            }
-                                            return null;
-                                          },
-                                          onFieldSubmitted: (_) =>
-                                              _verifyCode(),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        PrimaryButton(
-                                          label: s.t(
-                                            'Verify Code',
-                                            'Code තහවුරු කරන්න',
-                                          ),
-                                          icon: Icons.verified_outlined,
-                                          isLoading: _isBusy,
-                                          onPressed: _verifyCode,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            )
-                          else
-                            Form(
-                              key: _passFormKey,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  TextFormField(
-                                    controller: _newPassCtrl,
-                                    obscureText: _obscurePassword,
-                                    autofocus: true,
-                                    decoration: InputDecoration(
-                                      labelText:
-                                          s.t('New Password', 'නව Password'),
-                                      prefixIcon:
-                                          const Icon(Icons.lock_outline),
-                                      suffixIcon: IconButton(
-                                        icon: Icon(
-                                          _obscurePassword
-                                              ? Icons.visibility_outlined
-                                              : Icons.visibility_off_outlined,
-                                        ),
-                                        onPressed: () => setState(
-                                          () => _obscurePassword =
-                                              !_obscurePassword,
-                                        ),
-                                      ),
-                                    ),
-                                    validator: (v) {
-                                      if (v == null || v.length < 6) {
-                                        return s.t(
-                                          'Password must be at least 6 characters',
-                                          'Password එක අවම අකුරු 6ක් විය යුතුයි',
-                                        );
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  const SizedBox(height: 12),
-                                  TextFormField(
-                                    controller: _confirmPassCtrl,
-                                    obscureText: _obscurePassword,
-                                    decoration: InputDecoration(
-                                      labelText: s.t(
-                                        'Confirm New Password',
-                                        'නව Password නැවත ඇතුළත් කරන්න',
-                                      ),
-                                      prefixIcon:
-                                          const Icon(Icons.lock_reset_outlined),
-                                    ),
-                                    validator: (v) {
-                                      if (v != _newPassCtrl.text) {
-                                        return s.t(
-                                          'Passwords do not match',
-                                          'Password දෙක සමාන නෑ',
-                                        );
-                                      }
-                                      return null;
-                                    },
-                                    onFieldSubmitted: (_) => _saveNewPassword(),
-                                  ),
-                                  const SizedBox(height: 18),
-                                  PrimaryButton(
-                                    label: s.t(
-                                      'Update Password',
-                                      'Password Update කරන්න',
-                                    ),
-                                    icon: Icons.check_circle_outline_rounded,
-                                    isLoading: _isBusy,
-                                    onPressed: _saveNewPassword,
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _StepProgressBar extends StatelessWidget {
-  final int currentStep;
-  final List<String> labels;
-
-  const _StepProgressBar({
-    required this.currentStep,
-    required this.labels,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: List.generate(labels.length, (index) {
-        final isDone = index < currentStep;
-        final isActive = index == currentStep;
-        final color = (isDone || isActive)
-            ? AppTheme.primaryGreen
-            : AppTheme.borderSubtle;
-
-        return Expanded(
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 3,
-                      color: index == 0
-                          ? Colors.transparent
-                          : (isDone || isActive
-                              ? AppTheme.primaryGreen
-                              : AppTheme.borderSubtle),
-                    ),
-                  ),
-                  Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isDone
-                          ? AppTheme.primaryGreen
-                          : isActive
-                              ? AppTheme.primaryLight
-                              : Colors.white,
-                      border: Border.all(color: color, width: 2),
-                    ),
-                    child: Center(
-                      child: isDone
-                          ? const Icon(
-                              Icons.check_rounded,
-                              size: 15,
-                              color: Colors.white,
-                            )
-                          : Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: isActive
-                                    ? AppTheme.primaryDark
-                                    : AppTheme.textSecondary,
-                              ),
-                            ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Container(
-                      height: 3,
-                      color: index == labels.length - 1
-                          ? Colors.transparent
-                          : (isDone
-                              ? AppTheme.primaryGreen
-                              : AppTheme.borderSubtle),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                labels[index],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                  color: isActive
-                      ? AppTheme.primaryDark
-                      : AppTheme.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        );
-      }),
     );
   }
 }

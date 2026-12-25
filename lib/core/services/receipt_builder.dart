@@ -34,6 +34,8 @@ class ReceiptBuilder {
     required String shopAddress,
     required String shopPhone,
     required String billNumber,
+    DateTime? createdAt,
+    String? customerName,
     required List<CartItem> items,
     required double subtotal,
     required double discount,
@@ -48,7 +50,8 @@ class ReceiptBuilder {
     final generator = Generator(paperSize, profile);
     List<int> bytes = [];
 
-    final dateStr = DateFormat('yyyy-MM-dd hh:mm a').format(DateTime.now());
+    final dateStr =
+        DateFormat('yyyy-MM-dd hh:mm a').format(createdAt ?? DateTime.now());
     final balance = paidAmount - totalAmount;
 
     // Optional Shop Logo
@@ -84,6 +87,9 @@ class ReceiptBuilder {
     bytes += generator.text('Bill: $billNumber');
     bytes += generator.text('Date: $dateStr');
     bytes += generator.text('Pay : ${paymentMethod.toUpperCase()}');
+    if (customerName != null && customerName.trim().isNotEmpty) {
+      bytes += generator.text('Cust: ${customerName.trim()}');
+    }
     bytes += generator.hr();
 
     // Column Header

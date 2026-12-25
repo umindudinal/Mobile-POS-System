@@ -80,6 +80,8 @@ class DailyReportScreen extends ConsumerWidget {
       totalSales: report.totalSales,
       billCount: report.billCount,
       cashSales: report.cashSales,
+      cardSales: report.cardSales,
+      qrSales: report.qrSales,
       creditCollections: report.creditCollections,
       creditSales: report.creditSales,
       totalProfit: report.totalProfit,
@@ -516,6 +518,32 @@ class DailyReportScreen extends ConsumerWidget {
                                   ],
                                 ),
                               ),
+                              if (report.cardSales > 0) ...[
+                                const SizedBox(height: 8),
+                                _DrawerLineRow(
+                                  label: s.t(
+                                    'Card Sales (Bank / POS)',
+                                    'කාඩ් විකුණුම් (Card)',
+                                  ),
+                                  amount: CurrencyFormatter.format(
+                                    report.cardSales,
+                                  ),
+                                  valueColor: AppTheme.infoFg,
+                                ),
+                              ],
+                              if (report.qrSales > 0) ...[
+                                const SizedBox(height: 8),
+                                _DrawerLineRow(
+                                  label: s.t(
+                                    'LankaQR Sales (Digital)',
+                                    'LankaQR විකුණුම් (QR)',
+                                  ),
+                                  amount: CurrencyFormatter.format(
+                                    report.qrSales,
+                                  ),
+                                  valueColor: const Color(0xFF7C3AED),
+                                ),
+                              ],
                               if (report.creditSales > 0) ...[
                                 const SizedBox(height: 8),
                                 _DrawerLineRow(

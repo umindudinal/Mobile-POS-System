@@ -103,6 +103,8 @@ class DailyReportData {
   final double totalCreditBalance;
   final List<Product> lowStockProducts;
   final double cashSales;
+  final double cardSales;
+  final double qrSales;
   final double creditSales;
   final double creditCollections;
   final double totalDiscounts;
@@ -116,6 +118,8 @@ class DailyReportData {
     required this.totalCreditBalance,
     required this.lowStockProducts,
     this.cashSales = 0.0,
+    this.cardSales = 0.0,
+    this.qrSales = 0.0,
     this.creditSales = 0.0,
     this.creditCollections = 0.0,
     this.totalDiscounts = 0.0,
@@ -123,8 +127,11 @@ class DailyReportData {
     this.topProducts = const [],
   });
 
-  /// Expected physical cash in drawer = Cash Sales + Credit Payments Collected.
+  /// Expected physical cash in drawer = Cash Sales (+ partial credit cash) + Credit Payments Collected.
+  /// Card and LankaQR payments are tracked separately as digital sales.
   double get cashInDrawer => cashSales + creditCollections;
+
+  double get digitalSales => cardSales + qrSales;
 }
 
 final dailyReportProvider =
@@ -141,6 +148,8 @@ final dailyReportProvider =
 
   double totalSales = 0.0;
   double cashSales = 0.0;
+  double cardSales = 0.0;
+  double qrSales = 0.0;
   double creditSales = 0.0;
   double totalDiscounts = 0.0;
   int completedCount = 0;
@@ -160,11 +169,17 @@ final dailyReportProvider =
     final paidClamped = s.paidAmount.clamp(0.0, s.totalAmount);
     final unpaid = (s.totalAmount - paidClamped).clamp(0.0, double.infinity);
 
-    if (s.paymentMethod == 'cash') {
-      cashSales += s.totalAmount;
-    } else {
-      cashSales += paidClamped;
-      creditSales += unpaid;
+    switch (s.paymentMethod) {
+      case 'cash':
+        cashSales += s.totalAmount;
+      case 'card':
+        cardSales += s.totalAmount;
+      case 'qr':
+        qrSales += s.totalAmount;
+      default:
+        // Credit sale (full or partial cash upfront)
+        cashSales += paidClamped;
+        creditSales += unpaid;
     }
   }
 
@@ -257,6 +272,8 @@ final dailyReportProvider =
     totalCreditBalance: totalCredit,
     lowStockProducts: lowStock,
     cashSales: cashSales,
+    cardSales: cardSales,
+    qrSales: qrSales,
     creditSales: creditSales,
     creditCollections: creditCollections,
     totalDiscounts: totalDiscounts,

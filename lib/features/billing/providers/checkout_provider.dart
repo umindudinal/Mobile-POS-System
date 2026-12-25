@@ -27,12 +27,13 @@ class CheckoutNotifier extends StateNotifier<AsyncValue<String?>> {
       final saleId = uuid.v4();
       final billNumber = BillNumberGenerator.generate();
 
+      final clampedDiscount = cart.discount.clamp(0.0, cart.subtotal);
       final saleEntry = SalesCompanion(
         id: drift.Value(saleId),
         billNumber: drift.Value(billNumber),
         customerId: drift.Value(customerId),
         subtotal: drift.Value(cart.subtotal),
-        discount: drift.Value(cart.discount),
+        discount: drift.Value(clampedDiscount),
         totalAmount: drift.Value(cart.totalAmount),
         paidAmount: drift.Value(paidAmount),
         paymentMethod: drift.Value(paymentMethod),

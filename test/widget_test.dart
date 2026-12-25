@@ -1105,7 +1105,9 @@ void main() {
     expect(find.text('CASH'), findsOneWidget);
     expect(find.text('Rs. 500.00'), findsAtLeastNWidgets(2));
 
-    // Tap Voided filter -> shows only voided bill
+    // Scroll horizontal filter bar to reveal Voided chip, then tap Voided filter
+    await tester.drag(find.byType(ListView).first, const Offset(-300, 0));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Voided'));
     await tester.pumpAndSettle();
     expect(find.text('1 Bills'), findsOneWidget);
@@ -1323,5 +1325,146 @@ void main() {
     expect(find.text('Top Selling Products'), findsOneWidget);
     expect(find.text('Samba Rice'), findsOneWidget);
     expect(find.text('Wijaya Chili Powder 100g'), findsOneWidget);
+  });
+
+  testWidgets('BillReceiptDialog renders Partial Credit due and Card/LankaQR balance accurately',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Column(
+              children: [
+                ElevatedButton(
+                  onPressed: () {
+                    showDialog<void>(
+                      context: context,
+                      builder: (_) => BillReceiptDialog(
+                        shopSettings: const ShopSettings(),
+                        billNumber: 'POS1-20261225-PART',
+                        createdAt: DateTime(2026, 12, 25, 12, 0),
+                        items: const [],
+                        subtotal: 1500,
+                        discount: 0,
+                        totalAmount: 1500,
+                        paidAmount: 1000,
+                        paymentMethod: 'credit',
+                        customerName: 'Nimal',
+                      ),
+                    );
+                  },
+                  child: const Text('Partial Credit'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    showDialog<void>(
+                      context: context,
+                      builder: (_) => BillReceiptDialog(
+                        shopSettings: const ShopSettings(),
+                        billNumber: 'POS1-20261225-QR01',
+                        createdAt: DateTime(2026, 12, 25, 12, 15),
+                        items: const [],
+                        subtotal: 850,
+                        discount: 0,
+                        totalAmount: 850,
+                        paidAmount: 850,
+                        paymentMethod: 'qr',
+                      ),
+                    );
+                  },
+                  child: const Text('LankaQR'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Partial credit: Rs. 1,500 bill with Rs. 1,000 upfront -> Due Rs. 500.00!
+    await tester.tap(find.text('Partial Credit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Partial Credit (අර්ධ ණය)'), findsOneWidget);
+    expect(find.text('Due (Credit)'), findsOneWidget);
+    expect(find.text('Rs. 1,000.00'), findsOneWidget);
+    expect(find.text('Rs. 500.00'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    // LankaQR: paid in full -> Balance Rs. 0.00 (NOT Due!)
+    await tester.tap(find.text('LankaQR'));
+    await tester.pumpAndSettle();
+    expect(find.text('LankaQR Payment'), findsOneWidget);
+    expect(find.text('Balance'), findsOneWidget);
+    expect(find.text('Rs. 0.00'), findsOneWidget);
+    expect(find.text('Due (Credit)'), findsNothing);
+  });
+
+  testWidgets('BillHistoryScreen filters Card, LankaQR, and Partial Credit bills',
+      (WidgetTester tester) async {
+    final cardSale = Sale(
+      id: 's-card',
+      billNumber: 'POS1-CARD-01',
+      customerId: null,
+      subtotal: 1200,
+      discount: 0,
+      totalAmount: 1200,
+      paidAmount: 1200,
+      paymentMethod: 'card',
+      status: 'completed',
+      createdAt: DateTime(2026, 12, 25, 10, 0),
+      isSynced: true,
+    );
+    final qrSale = Sale(
+      id: 's-qr',
+      billNumber: 'POS1-QR-01',
+      customerId: null,
+      subtotal: 750,
+      discount: 0,
+      totalAmount: 750,
+      paidAmount: 750,
+      paymentMethod: 'qr',
+      status: 'completed',
+      createdAt: DateTime(2026, 12, 25, 11, 0),
+      isSynced: true,
+    );
+    final partialSale = Sale(
+      id: 's-part',
+      billNumber: 'POS1-PART-01',
+      customerId: 'c1',
+      subtotal: 1500,
+      discount: 0,
+      totalAmount: 1500,
+      paidAmount: 1000,
+      paymentMethod: 'credit',
+      status: 'completed',
+      createdAt: DateTime(2026, 12, 25, 12, 0),
+      isSynced: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          salesHistoryProvider.overrideWith(
+            (ref) => Stream.value([partialSale, qrSale, cardSale]),
+          ),
+          customersListProvider.overrideWith((ref) => Stream.value(const [])),
+        ],
+        child: const MaterialApp(
+          home: BillHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('CARD'), findsOneWidget);
+    expect(find.text('LANKAQR'), findsOneWidget);
+    expect(find.text('PARTIAL'), findsOneWidget);
+
+    await tester.tap(find.text('LankaQR'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 Bills'), findsOneWidget);
+    expect(find.text('POS1-QR-01'), findsOneWidget);
+    expect(find.text('POS1-CARD-01'), findsNothing);
   });
 }

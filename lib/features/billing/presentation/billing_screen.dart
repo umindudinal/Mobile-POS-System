@@ -1073,13 +1073,14 @@ class _CartSheet extends ConsumerStatefulWidget {
 }
 
 class _CartSheetState extends ConsumerState<_CartSheet> {
-  String _paymentMethod = 'cash'; // 'cash' or 'credit'
+  String _paymentMethod = 'cash'; // 'cash', 'card', 'qr', 'credit'
   String? _selectedCustomerId;
   bool _isProcessing = false;
   bool _showDiscountField = false;
 
   late final TextEditingController _discountCtrl;
   final _cashReceivedCtrl = TextEditingController();
+  final _creditUpfrontCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -1095,6 +1096,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
   void dispose() {
     _discountCtrl.dispose();
     _cashReceivedCtrl.dispose();
+    _creditUpfrontCtrl.dispose();
     super.dispose();
   }
 
@@ -1141,13 +1143,27 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
     setState(() {});
   }
 
+  void _setCreditUpfront(double amount) {
+    if (amount <= 0) {
+      _creditUpfrontCtrl.clear();
+    } else {
+      _creditUpfrontCtrl.text = amount == amount.roundToDouble()
+          ? amount.toStringAsFixed(0)
+          : amount.toStringAsFixed(2);
+    }
+    setState(() {});
+  }
+
   Future<void> _completeSale(CartState cart) async {
     if (_isProcessing) return;
+    final s = ref.read(appStringsProvider);
 
     if (_paymentMethod == 'credit' && _selectedCustomerId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('කරුණාකර Customer කෙනෙක් තෝරන්න.'),
+        SnackBar(
+          content: Text(
+            s.t('Please select a customer.', 'කරුණාකර Customer කෙනෙක් තෝරන්න.'),
+          ),
           backgroundColor: AppTheme.dangerFg,
         ),
       );
@@ -1160,12 +1176,51 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         enteredCash != null &&
         enteredCash < totalToPrint) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('ලැබුණු මුදල මුළු බිල් මුදලට වඩා අඩුයි.'),
+        SnackBar(
+          content: Text(
+            s.t(
+              'Cash received is less than the bill total.',
+              'ලැබුණු මුදල මුළු බිල් මුදලට වඩා අඩුයි.',
+            ),
+          ),
           backgroundColor: AppTheme.dangerFg,
         ),
       );
       return;
+    }
+
+    final creditUpfrontText = _creditUpfrontCtrl.text.trim();
+    final creditUpfront =
+        creditUpfrontText.isEmpty ? 0.0 : double.tryParse(creditUpfrontText);
+    if (_paymentMethod == 'credit') {
+      if (creditUpfront == null || creditUpfront < 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t(
+                'Enter a valid upfront cash amount.',
+                'වලංගු අත්පිට මුදලක් ඇතුළත් කරන්න.',
+              ),
+            ),
+            backgroundColor: AppTheme.dangerFg,
+          ),
+        );
+        return;
+      }
+      if (creditUpfront >= totalToPrint && totalToPrint > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t(
+                'Upfront payment covers the full bill. Please use Cash payment instead.',
+                'සම්පූර්ණ බිලම ගෙවනවා නම් Cash (මුදල්) තෝරන්න.',
+              ),
+            ),
+            backgroundColor: AppTheme.warningFg,
+          ),
+        );
+        return;
+      }
     }
 
     setState(() => _isProcessing = true);
@@ -1174,9 +1229,12 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
       final itemsToPrint = List.of(cart.items);
       final subtotalToPrint = cart.subtotal;
       final discountToPrint = cart.discount;
-      final paidAmount = _paymentMethod == 'cash'
-          ? (enteredCash ?? totalToPrint)
-          : 0.0;
+      final double paidAmount = switch (_paymentMethod) {
+        'cash' => enteredCash ?? totalToPrint,
+        'card' || 'qr' => totalToPrint,
+        'credit' => creditUpfront ?? 0.0,
+        _ => totalToPrint,
+      };
 
       final billNo = await ref.read(checkoutProvider.notifier).checkout(
             paymentMethod: _paymentMethod,
@@ -1273,6 +1331,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final cart = ref.watch(cartProvider);
     final customersAsync = ref.watch(customersListProvider);
     final enteredCash = double.tryParse(_cashReceivedCtrl.text.trim());
@@ -1282,6 +1341,20 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
         _paymentMethod == 'cash' ? effectivePaid - cart.totalAmount : 0.0;
     final isCashShort =
         _paymentMethod == 'cash' && enteredCash != null && cashBalance < -1e-9;
+
+    final creditUpfrontText = _creditUpfrontCtrl.text.trim();
+    final creditUpfrontParsed =
+        creditUpfrontText.isEmpty ? 0.0 : double.tryParse(creditUpfrontText);
+    final isCreditUpfrontInvalid = _paymentMethod == 'credit' &&
+        (creditUpfrontParsed == null ||
+            creditUpfrontParsed < 0 ||
+            (cart.totalAmount > 0 && creditUpfrontParsed >= cart.totalAmount));
+    final creditUpfrontVal =
+        (creditUpfrontParsed != null && creditUpfrontParsed > 0)
+            ? creditUpfrontParsed.clamp(0.0, cart.totalAmount)
+            : 0.0;
+    final creditAddedDue =
+        (cart.totalAmount - creditUpfrontVal).clamp(0.0, double.infinity);
 
     return DraggableScrollableSheet(
       expand: false,
@@ -1615,42 +1688,161 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                             ),
 
                           const SizedBox(height: 4),
-                          // Payment Method Selector
-                          const Text(
-                            'Payment Method',
-                            style: TextStyle(
+                          // Payment Method Selector (Cash, Card, LankaQR, Credit)
+                          Text(
+                            s.t('Payment Method', 'ගෙවීමේ ක්‍රමය'),
+                            style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: AppTheme.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          SizedBox(
-                            width: double.infinity,
-                            child: SegmentedButton<String>(
-                              segments: const [
-                                ButtonSegment(
-                                  value: 'cash',
-                                  label: Text('Cash (මුදල්)'),
-                                  icon: Icon(Icons.payments_outlined),
+                          Row(
+                            children: [
+                              for (final opt in [
+                                (
+                                  'cash',
+                                  s.t('Cash', 'මුදල්'),
+                                  Icons.payments_outlined,
+                                  AppTheme.primaryGreen,
                                 ),
-                                ButtonSegment(
-                                  value: 'credit',
-                                  label: Text('Credit (ණයට)'),
-                                  icon: Icon(Icons.menu_book_outlined),
+                                (
+                                  'card',
+                                  s.t('Card', 'කාඩ්'),
+                                  Icons.credit_card_rounded,
+                                  AppTheme.infoFg,
                                 ),
-                              ],
-                              selected: {_paymentMethod},
-                              onSelectionChanged: (selection) {
-                                setState(() {
-                                  _paymentMethod = selection.first;
-                                  if (_paymentMethod == 'cash') {
-                                    _selectedCustomerId = null;
-                                  }
-                                });
-                              },
-                            ),
+                                (
+                                  'qr',
+                                  'LankaQR',
+                                  Icons.qr_code_2_rounded,
+                                  const Color(0xFF7C3AED),
+                                ),
+                                (
+                                  'credit',
+                                  s.t('Credit', 'ණයට'),
+                                  Icons.menu_book_outlined,
+                                  AppTheme.dangerFg,
+                                ),
+                              ])
+                                Expanded(
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                      right: opt.$1 == 'credit' ? 0 : 6,
+                                    ),
+                                    child: InkWell(
+                                      onTap: () {
+                                        setState(() {
+                                          _paymentMethod = opt.$1;
+                                          if (_paymentMethod != 'credit') {
+                                            _selectedCustomerId = null;
+                                            _creditUpfrontCtrl.clear();
+                                          }
+                                        });
+                                      },
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 140),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 10,
+                                          horizontal: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _paymentMethod == opt.$1
+                                              ? opt.$4
+                                              : AppTheme.surfaceBg,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: _paymentMethod == opt.$1
+                                                ? opt.$4
+                                                : AppTheme.borderSubtle,
+                                            width: _paymentMethod == opt.$1
+                                                ? 1.5
+                                                : 1,
+                                          ),
+                                        ),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              opt.$3,
+                                              size: 20,
+                                              color: _paymentMethod == opt.$1
+                                                  ? Colors.white
+                                                  : opt.$4,
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              opt.$2,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: _paymentMethod == opt.$1
+                                                    ? Colors.white
+                                                    : AppTheme.textPrimary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
+
+                          if (_paymentMethod == 'card' ||
+                              _paymentMethod == 'qr') ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: _paymentMethod == 'card'
+                                    ? AppTheme.infoBg
+                                    : const Color(0xFFF3E8FF),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _paymentMethod == 'card'
+                                        ? Icons.credit_card_rounded
+                                        : Icons.qr_code_2_rounded,
+                                    size: 20,
+                                    color: _paymentMethod == 'card'
+                                        ? AppTheme.infoFg
+                                        : const Color(0xFF7C3AED),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      _paymentMethod == 'card'
+                                          ? s.t(
+                                              'Confirm Card POS terminal approval before saving this bill.',
+                                              'Card යන්ත්‍රයේ ගෙවීම සාර්ථක වූ පසු බිල save කරන්න.',
+                                            )
+                                          : s.t(
+                                              'Confirm LankaQR transfer notification before saving this bill.',
+                                              'LankaQR ගෙවීම ලැබුණු බව තහවුරු කර බිල save කරන්න.',
+                                            ),
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: _paymentMethod == 'card'
+                                            ? AppTheme.infoFg
+                                            : const Color(0xFF6D28D9),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
 
                           // Cash Tendered & Change Calculator
                           if (_paymentMethod == 'cash') ...[
@@ -1758,16 +1950,17 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                 }
                                 return DropdownButtonFormField<String>(
                                   initialValue: _selectedCustomerId,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Select Customer',
-                                    prefixIcon: Icon(Icons.person_outline),
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        s.t('Select Customer', 'Customer තෝරන්න'),
+                                    prefixIcon: const Icon(Icons.person_outline),
                                   ),
                                   items: customers
                                       .map(
                                         (c) => DropdownMenuItem(
                                           value: c.id,
                                           child: Text(
-                                            '${c.name} (Due: ${CurrencyFormatter.format(c.creditBalance)})',
+                                            '${c.name} (${s.t('Due', 'ණය')}: ${CurrencyFormatter.format(c.creditBalance)})',
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
@@ -1778,6 +1971,67 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                   },
                                 );
                               },
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _creditUpfrontCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              decoration: InputDecoration(
+                                labelText: s.t(
+                                  'Cash Paid Now / Partial Payment (Optional)',
+                                  'දැන් අතින් ගෙවන මුදල (විකල්පයි)',
+                                ),
+                                hintText: s.t(
+                                  'Leave empty for full credit',
+                                  'සම්පූර්ණ ණයට නම් හිස්ව තබන්න',
+                                ),
+                                prefixText: 'Rs. ',
+                                prefixIcon: const Icon(Icons.payments_outlined),
+                                errorText: isCreditUpfrontInvalid
+                                    ? s.t(
+                                        'Must be less than bill total (${CurrencyFormatter.format(cart.totalAmount)})',
+                                        'මුළු බිලට (${CurrencyFormatter.format(cart.totalAmount)}) වඩා අඩු මුදලක් දාන්න',
+                                      )
+                                    : null,
+                                suffixIcon: _creditUpfrontCtrl.text.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(Icons.close, size: 18),
+                                        onPressed: () => _setCreditUpfront(0),
+                                      )
+                                    : null,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                ActionChip(
+                                  label: Text(s.t('Full Credit', 'සම්පූර්ණ ණය')),
+                                  onPressed: () => _setCreditUpfront(0),
+                                ),
+                                if (cart.totalAmount >= 200)
+                                  ActionChip(
+                                    label: const Text('50%'),
+                                    onPressed: () => _setCreditUpfront(
+                                      (cart.totalAmount / 2).roundToDouble(),
+                                    ),
+                                  ),
+                                if (cart.totalAmount > 500)
+                                  ActionChip(
+                                    label: const Text('Rs. 500'),
+                                    onPressed: () => _setCreditUpfront(500),
+                                  ),
+                                if (cart.totalAmount > 1000)
+                                  ActionChip(
+                                    label: const Text('Rs. 1,000'),
+                                    onPressed: () => _setCreditUpfront(1000),
+                                  ),
+                              ],
                             ),
                           ],
                         ],
@@ -1889,7 +2143,62 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                               ],
                             ),
                           ),
+                        ] else if (_paymentMethod == 'card' ||
+                            _paymentMethod == 'qr') ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _paymentMethod == 'card'
+                                  ? AppTheme.infoBg
+                                  : const Color(0xFFF3E8FF),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  _paymentMethod == 'card'
+                                      ? s.t('Card Payment', 'කාඩ් ගෙවීම')
+                                      : s.t('LankaQR Payment', 'LankaQR ගෙවීම'),
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: _paymentMethod == 'card'
+                                        ? AppTheme.infoFg
+                                        : const Color(0xFF6D28D9),
+                                  ),
+                                ),
+                                Text(
+                                  CurrencyFormatter.format(cart.totalAmount),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: _paymentMethod == 'card'
+                                        ? AppTheme.infoFg
+                                        : const Color(0xFF6D28D9),
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ] else ...[
+                          if (creditUpfrontVal > 0) ...[
+                            _BillSummaryRow(
+                              label: s.t(
+                                'Cash Paid Now',
+                                'දැන් අතින් ගෙවන මුදල',
+                              ),
+                              value: CurrencyFormatter.format(creditUpfrontVal),
+                              valueColor: AppTheme.primaryGreen,
+                            ),
+                            const SizedBox(height: 6),
+                          ],
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
@@ -1902,16 +2211,21 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'Credit Due (ණයට)',
-                                  style: TextStyle(
+                                Text(
+                                  creditUpfrontVal > 0
+                                      ? s.t(
+                                          'Added to Credit Book',
+                                          'ණය පොතට එකතු වන මුදල',
+                                        )
+                                      : s.t('Credit Due', 'ණයට'),
+                                  style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
                                     color: AppTheme.dangerFg,
                                   ),
                                 ),
                                 Text(
-                                  CurrencyFormatter.format(cart.totalAmount),
+                                  CurrencyFormatter.format(creditAddedDue),
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
@@ -1931,10 +2245,12 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                         width: double.infinity,
                         height: 52,
                         child: FilledButton.icon(
-                          onPressed:
-                              cart.items.isEmpty || _isProcessing || isCashShort
-                                  ? null
-                                  : () => _completeSale(cart),
+                          onPressed: cart.items.isEmpty ||
+                                  _isProcessing ||
+                                  isCashShort ||
+                                  isCreditUpfrontInvalid
+                              ? null
+                              : () => _completeSale(cart),
                           icon: _isProcessing
                               ? const SizedBox(
                                   width: 20,
@@ -1945,16 +2261,39 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                                   ),
                                 )
                               : Icon(
-                                  _paymentMethod == 'cash'
-                                      ? Icons.check_circle_outline_rounded
-                                      : Icons.menu_book_rounded,
+                                  switch (_paymentMethod) {
+                                    'card' => Icons.credit_card_rounded,
+                                    'qr' => Icons.qr_code_2_rounded,
+                                    'credit' => Icons.menu_book_rounded,
+                                    _ => Icons.check_circle_outline_rounded,
+                                  },
                                 ),
                           label: Text(
                             _isProcessing
-                                ? 'Saving Bill...'
-                                : _paymentMethod == 'cash'
-                                    ? 'Complete Cash Sale'
-                                    : 'Save Credit Bill (ණයට)',
+                                ? s.t('Saving Bill...', 'බිල සුරකිමින්...')
+                                : switch (_paymentMethod) {
+                                    'card' => s.t(
+                                        'Complete Card Sale',
+                                        'කාඩ් බිල සම්පූර්ණ කරන්න',
+                                      ),
+                                    'qr' => s.t(
+                                        'Complete LankaQR Sale',
+                                        'LankaQR බිල සම්පූර්ණ කරන්න',
+                                      ),
+                                    'credit' => creditUpfrontVal > 0
+                                        ? s.t(
+                                            'Save Partial Credit Bill',
+                                            'අර්ධ ණය බිල Save කරන්න',
+                                          )
+                                        : s.t(
+                                            'Save Credit Bill',
+                                            'ණය බිල Save කරන්න',
+                                          ),
+                                    _ => s.t(
+                                        'Complete Cash Sale',
+                                        'මුදල් බිල සම්පූර්ණ කරන්න',
+                                      ),
+                                  },
                           ),
                         ),
                       ),

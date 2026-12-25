@@ -50,8 +50,9 @@ bool printReceiptInBrowser({
   if (win == null) return false;
 
   final dateStr = DateFormat('yyyy-MM-dd hh:mm a').format(createdAt);
-  final isCash = paymentMethod == 'cash';
-  final balance = paidAmount - totalAmount;
+  final creditDue = (totalAmount - paidAmount).clamp(0.0, double.infinity);
+  final hasDue = paymentMethod == 'credit' && creditDue > 0.005;
+  final balance = (paidAmount - totalAmount).clamp(0.0, double.infinity);
 
   final itemsHtml = StringBuffer();
   for (final item in items) {
@@ -131,7 +132,7 @@ bool printReceiptInBrowser({
   <div class="hr"></div>
   <table>
     <tr><td>Paid</td><td class="right">${_fmtMoney(paidAmount)}</td></tr>
-    ${isCash ? '<tr class="bold"><td>Balance</td><td class="right">${_fmtMoney(balance >= 0 ? balance : 0)}</td></tr>' : '<tr class="bold"><td>Due (Credit)</td><td class="right">${_fmtMoney(totalAmount)}</td></tr>'}
+    ${hasDue ? '<tr class="bold"><td>Due (Credit)</td><td class="right">${_fmtMoney(creditDue)}</td></tr>' : '<tr class="bold"><td>Balance</td><td class="right">${_fmtMoney(balance)}</td></tr>'}
   </table>
   <div class="hr"></div>
   ${footerMessage.trim().isNotEmpty ? '<div class="center bold" style="margin-top:8px">${_esc(footerMessage)}</div>' : ''}

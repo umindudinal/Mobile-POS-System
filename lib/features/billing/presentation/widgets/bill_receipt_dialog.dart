@@ -64,6 +64,8 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
         shopAddress: shop.shopAddress,
         shopPhone: shop.shopPhone,
         billNumber: widget.billNumber,
+        createdAt: widget.createdAt,
+        customerName: widget.customerName,
         items: widget.items,
         subtotal: widget.subtotal,
         discount: widget.discount,
@@ -124,9 +126,30 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final isCash = widget.paymentMethod == 'cash';
+    final isCredit = widget.paymentMethod == 'credit';
+    final isCard = widget.paymentMethod == 'card';
+    final isQr = widget.paymentMethod == 'qr';
     final isVoided = widget.status == 'voided';
-    final balance = isCash ? (widget.paidAmount - widget.totalAmount) : 0.0;
+    final creditDue =
+        (widget.totalAmount - widget.paidAmount).clamp(0.0, double.infinity);
+    final hasDue = isCredit && creditDue > 0.005;
+    final balance =
+        (widget.paidAmount - widget.totalAmount).clamp(0.0, double.infinity);
+    final paymentLabel = switch (widget.paymentMethod) {
+      'card' => 'Card Payment',
+      'qr' => 'LankaQR Payment',
+      'credit' => widget.paidAmount > 0
+          ? 'Partial Credit (අර්ධ ණය)'
+          : 'Credit Sale (ණයට)',
+      _ => 'Cash Sale',
+    };
+    final paymentColor = isVoided || isCredit
+        ? AppTheme.dangerFg
+        : isCard
+            ? AppTheme.infoFg
+            : isQr
+                ? const Color(0xFF7C3AED)
+                : AppTheme.primaryGreen;
     final dateStr = DateFormat('yyyy-MM-dd hh:mm a').format(widget.createdAt);
     final shop = widget.shopSettings;
     final logoBytes = shop.logoBytes;
@@ -171,14 +194,10 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
                   ),
                 ),
                 Text(
-                  isVoided
-                      ? 'VOIDED • ${isCash ? 'Cash Sale' : 'Credit Sale'}'
-                      : (isCash ? 'Cash Sale' : 'Credit Sale (ණයට)'),
+                  isVoided ? 'VOIDED • $paymentLabel' : paymentLabel,
                   style: TextStyle(
                     fontSize: 12,
-                    color: (isVoided || !isCash)
-                        ? AppTheme.dangerFg
-                        : AppTheme.primaryGreen,
+                    color: paymentColor,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -429,25 +448,25 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        isCash ? 'Balance' : 'Due (Credit)',
+                        hasDue ? 'Due (Credit)' : 'Balance',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
-                          color: isCash
-                              ? AppTheme.primaryDark
-                              : AppTheme.dangerFg,
+                          color: hasDue
+                              ? AppTheme.dangerFg
+                              : AppTheme.primaryDark,
                         ),
                       ),
                       Text(
                         CurrencyFormatter.format(
-                          isCash ? balance : widget.totalAmount,
+                          hasDue ? creditDue : balance,
                         ),
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
-                          color: isCash
-                              ? AppTheme.primaryDark
-                              : AppTheme.dangerFg,
+                          color: hasDue
+                              ? AppTheme.dangerFg
+                              : AppTheme.primaryDark,
                         ),
                       ),
                     ],

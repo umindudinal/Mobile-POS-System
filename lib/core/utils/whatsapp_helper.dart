@@ -100,6 +100,8 @@ class WhatsAppHelper {
     required double totalSales,
     required int billCount,
     required double cashSales,
+    double cardSales = 0.0,
+    double qrSales = 0.0,
     required double creditCollections,
     required double creditSales,
     required double totalProfit,
@@ -127,6 +129,16 @@ class WhatsAppHelper {
       buf.writeln('• මුදල් විකුණුම් (Cash): ${CurrencyFormatter.format(cashSales)}');
       buf.writeln('• ලැබුණු ණය ගෙවීම්: +${CurrencyFormatter.format(creditCollections)}');
       buf.writeln('• *අතේ තියෙන්න ඕන මුදල: ${CurrencyFormatter.format(cashInDrawer)}*');
+      if (cardSales > 0 || qrSales > 0) {
+        buf.writeln('');
+        buf.writeln('💳 *Digital ගෙවීම්*');
+        if (cardSales > 0) {
+          buf.writeln('• Card: ${CurrencyFormatter.format(cardSales)}');
+        }
+        if (qrSales > 0) {
+          buf.writeln('• LankaQR: ${CurrencyFormatter.format(qrSales)}');
+        }
+      }
       buf.writeln('');
       buf.writeln('📒 *ණය තොරතුරු*');
       buf.writeln('• අලුත් ණය බිල්: ${CurrencyFormatter.format(creditSales)}');
@@ -161,6 +173,16 @@ class WhatsAppHelper {
     buf.writeln('• Cash Sales: ${CurrencyFormatter.format(cashSales)}');
     buf.writeln('• Credit Collected: +${CurrencyFormatter.format(creditCollections)}');
     buf.writeln('• *Expected Cash in Drawer: ${CurrencyFormatter.format(cashInDrawer)}*');
+    if (cardSales > 0 || qrSales > 0) {
+      buf.writeln('');
+      buf.writeln('💳 *Digital Payments*');
+      if (cardSales > 0) {
+        buf.writeln('• Card: ${CurrencyFormatter.format(cardSales)}');
+      }
+      if (qrSales > 0) {
+        buf.writeln('• LankaQR: ${CurrencyFormatter.format(qrSales)}');
+      }
+    }
     buf.writeln('');
     buf.writeln('📒 *Credit Summary*');
     buf.writeln('• New Credit Sales: ${CurrencyFormatter.format(creditSales)}');

@@ -16,7 +16,7 @@ import 'bill_void_helper.dart';
 
 enum _DateRangeFilter { today, week, all }
 
-enum _PaymentFilter { all, cash, credit, voided }
+enum _PaymentFilter { all, cash, card, qr, credit, voided }
 
 class BillHistoryScreen extends ConsumerStatefulWidget {
   const BillHistoryScreen({super.key});
@@ -129,6 +129,14 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                 (s.paymentMethod != 'cash' || s.status != 'completed')) {
               return false;
             }
+            if (_paymentFilter == _PaymentFilter.card &&
+                (s.paymentMethod != 'card' || s.status != 'completed')) {
+              return false;
+            }
+            if (_paymentFilter == _PaymentFilter.qr &&
+                (s.paymentMethod != 'qr' || s.status != 'completed')) {
+              return false;
+            }
             if (_paymentFilter == _PaymentFilter.credit &&
                 (s.paymentMethod != 'credit' || s.status != 'completed')) {
               return false;
@@ -235,6 +243,22 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                           ),
                           const SizedBox(width: 8),
                           _HistoryChip(
+                            label: s.t('Card', 'කාඩ්'),
+                            selected: _paymentFilter == _PaymentFilter.card,
+                            onTap: () => setState(
+                              () => _paymentFilter = _PaymentFilter.card,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _HistoryChip(
+                            label: 'LankaQR',
+                            selected: _paymentFilter == _PaymentFilter.qr,
+                            onTap: () => setState(
+                              () => _paymentFilter = _PaymentFilter.qr,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _HistoryChip(
                             label: s.t('Credit', 'ණයට'),
                             selected: _paymentFilter == _PaymentFilter.credit,
                             onTap: () => setState(
@@ -325,11 +349,54 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                 const SizedBox(height: 10),
                             itemBuilder: (context, index) {
                               final sale = filtered[index];
-                              final isCash = sale.paymentMethod == 'cash';
+                              final method = sale.paymentMethod;
+                              final isCash = method == 'cash';
+                              final isCard = method == 'card';
+                              final isQr = method == 'qr';
+                              final isCredit = method == 'credit';
                               final isVoided = sale.status == 'voided';
                               final custName = sale.customerId != null
                                   ? customersMap[sale.customerId!]
                                   : null;
+
+                              final accentBg = isVoided
+                                  ? AppTheme.surfaceBg
+                                  : isCash
+                                      ? AppTheme.primaryLight
+                                      : isCard
+                                          ? AppTheme.infoBg
+                                          : isQr
+                                              ? const Color(0xFFF3E8FF)
+                                              : AppTheme.dangerBg;
+                              final accentFg = isVoided
+                                  ? AppTheme.textSecondary
+                                  : isCash
+                                      ? AppTheme.primaryGreen
+                                      : isCard
+                                          ? AppTheme.infoFg
+                                          : isQr
+                                              ? const Color(0xFF7C3AED)
+                                              : AppTheme.dangerFg;
+                              final badgeText = isVoided
+                                  ? 'VOIDED'
+                                  : isCard
+                                      ? 'CARD'
+                                      : isQr
+                                          ? 'LANKAQR'
+                                          : isCredit
+                                              ? (sale.paidAmount > 0
+                                                  ? 'PARTIAL'
+                                                  : 'CREDIT')
+                                              : 'CASH';
+                              final methodIcon = isVoided
+                                  ? Icons.block_rounded
+                                  : isCard
+                                      ? Icons.credit_card_rounded
+                                      : isQr
+                                          ? Icons.qr_code_2_rounded
+                                          : isCredit
+                                              ? Icons.menu_book_outlined
+                                              : Icons.payments_outlined;
 
                               return Card(
                                 clipBehavior: Clip.antiAlias,
@@ -343,25 +410,13 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                           width: 44,
                                           height: 44,
                                           decoration: BoxDecoration(
-                                            color: isVoided
-                                                ? AppTheme.surfaceBg
-                                                : isCash
-                                                    ? AppTheme.primaryLight
-                                                    : AppTheme.dangerBg,
+                                            color: accentBg,
                                             borderRadius:
                                                 BorderRadius.circular(12),
                                           ),
                                           child: Icon(
-                                            isVoided
-                                                ? Icons.block_rounded
-                                                : isCash
-                                                    ? Icons.payments_outlined
-                                                    : Icons.menu_book_outlined,
-                                            color: isVoided
-                                                ? AppTheme.textSecondary
-                                                : isCash
-                                                    ? AppTheme.primaryGreen
-                                                    : AppTheme.dangerFg,
+                                            methodIcon,
+                                            color: accentFg,
                                             size: 22,
                                           ),
                                         ),
@@ -446,11 +501,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                                 decoration: isVoided
                                                     ? TextDecoration.lineThrough
                                                     : null,
-                                                color: isVoided
-                                                    ? AppTheme.textSecondary
-                                                    : isCash
-                                                        ? AppTheme.primaryGreen
-                                                        : AppTheme.dangerFg,
+                                                color: accentFg,
                                                 fontFeatures: const [
                                                   FontFeature.tabularFigures(),
                                                 ],
@@ -466,26 +517,20 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                               decoration: BoxDecoration(
                                                 color: isVoided
                                                     ? AppTheme.dangerBg
-                                                    : isCash
-                                                        ? AppTheme.primaryLight
-                                                        : AppTheme.dangerBg,
+                                                    : accentBg,
                                                 borderRadius:
                                                     BorderRadius.circular(6),
                                               ),
                                               child: Text(
-                                                isVoided
-                                                    ? 'VOIDED'
-                                                    : isCash
-                                                        ? 'CASH'
-                                                        : 'CREDIT',
+                                                badgeText,
                                                 style: TextStyle(
                                                   fontSize: 10,
                                                   fontWeight: FontWeight.w800,
                                                   color: isVoided
                                                       ? AppTheme.dangerFg
-                                                      : isCash
+                                                      : (isCash
                                                           ? AppTheme.primaryDark
-                                                          : AppTheme.dangerFg,
+                                                          : accentFg),
                                                 ),
                                               ),
                                             ),

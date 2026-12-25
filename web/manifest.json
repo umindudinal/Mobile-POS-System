@@ -1,23 +1,28 @@
 {
+    "id": "/",
     "name": "Grocery POS",
     "short_name": "Grocery POS",
     "start_url": ".",
+    "scope": ".",
     "display": "standalone",
-    "background_color": "#028A4E",
+    "background_color": "#16794B",
     "theme_color": "#16794B",
-    "description": "Offline-First Mobile Grocery POS System",
-    "orientation": "portrait-primary",
+    "description": "Offline-First Grocery POS — Fast Billing, Credit Book, WhatsApp Receipts & Cloud Sync",
+    "orientation": "any",
+    "categories": ["business", "finance", "productivity"],
     "prefer_related_applications": false,
     "icons": [
         {
             "src": "icons/Icon-192.png",
             "sizes": "192x192",
-            "type": "image/png"
+            "type": "image/png",
+            "purpose": "any"
         },
         {
             "src": "icons/Icon-512.png",
             "sizes": "512x512",
-            "type": "image/png"
+            "type": "image/png",
+            "purpose": "any"
         },
         {
             "src": "icons/Icon-maskable-192.png",

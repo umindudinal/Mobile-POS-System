@@ -1,0 +1,25 @@
+{
+  "installCommand": "if [ ! -d flutter ]; then git clone https://github.com/flutter/flutter.git -b stable --depth 1; fi && git config --global --add safe.directory \"$(pwd)/flutter\" && ./flutter/bin/flutter config --enable-web --no-analytics",
+  "buildCommand": "./flutter/bin/flutter pub get && ./flutter/bin/flutter build web --release",
+  "outputDirectory": "build/web",
+  "headers": [
+    {
+      "source": "/sqlite3.wasm",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/wasm"
+        }
+      ]
+    },
+    {
+      "source": "/flutter_service_worker.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    }
+  ]
+}

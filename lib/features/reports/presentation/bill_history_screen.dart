@@ -42,6 +42,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
   Future<void> _openBillReceipt(
     Sale sale,
     String? customerName,
+    String? customerPhone,
     String? cashierName,
   ) async {
     final db = ref.read(appDatabaseProvider);
@@ -80,8 +81,10 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
         paidAmount: sale.paidAmount,
         paymentMethod: sale.paymentMethod,
         customerName: customerName,
+        customerPhone: customerPhone,
         cashierName: cashierName,
         isHistoryView: true,
+        isSinhala: ref.read(appStringsProvider).isSi,
         status: sale.status,
         onVoidBill: sale.status == 'completed'
             ? () => BillVoidHelper.confirmAndVoidSale(
@@ -100,9 +103,13 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
     final s = ref.watch(appStringsProvider);
     final salesAsync = ref.watch(salesHistoryProvider);
     final saleCashierMap = ref.watch(saleCashierLogProvider);
+    final customersList =
+        ref.watch(customersListProvider).asData?.value ?? const <Customer>[];
     final customersMap = <String, String>{
-      for (final c in ref.watch(customersListProvider).asData?.value ?? const [])
-        c.id: c.name,
+      for (final c in customersList) c.id: c.name,
+    };
+    final customerPhonesMap = <String, String?>{
+      for (final c in customersList) c.id: c.phone,
     };
 
     final now = DateTime.now();
@@ -381,6 +388,9 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                               final custName = sale.customerId != null
                                   ? customersMap[sale.customerId!]
                                   : null;
+                              final custPhone = sale.customerId != null
+                                  ? customerPhonesMap[sale.customerId!]
+                                  : null;
                               final cashierName =
                                   sale.cashierName ?? saleCashierMap[sale.id];
 
@@ -429,6 +439,7 @@ class _BillHistoryScreenState extends ConsumerState<BillHistoryScreen> {
                                   onTap: () => _openBillReceipt(
                                     sale,
                                     custName,
+                                    custPhone,
                                     cashierName,
                                   ),
                                   child: Padding(

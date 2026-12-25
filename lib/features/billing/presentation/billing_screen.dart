@@ -358,7 +358,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         paidAmount: completed.paidAmount,
         paymentMethod: completed.paymentMethod,
         customerName: completed.customerName,
+        customerPhone: completed.customerPhone,
         cashierName: completed.cashierName,
+        isSinhala: ref.read(appStringsProvider).isSi,
         printed: completed.printed,
       ),
     );
@@ -1432,12 +1434,14 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
 
       if (!mounted) return;
       String? selectedCustomerName;
+      String? selectedCustomerPhone;
       if (_selectedCustomerId != null) {
         final customers = ref.read(customersListProvider).asData?.value;
         if (customers != null) {
           for (final c in customers) {
             if (c.id == _selectedCustomerId) {
               selectedCustomerName = c.name;
+              selectedCustomerPhone = c.phone;
               break;
             }
           }
@@ -1457,6 +1461,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
           paidAmount: paidAmount,
           paymentMethod: _paymentMethod,
           customerName: selectedCustomerName,
+          customerPhone: selectedCustomerPhone,
           cashierName: operatorName,
           printed: printed,
         ),
@@ -2541,6 +2546,7 @@ class _CompletedBillData {
   final double paidAmount;
   final String paymentMethod;
   final String? customerName;
+  final String? customerPhone;
   final String? cashierName;
   final bool printed;
 
@@ -2556,6 +2562,7 @@ class _CompletedBillData {
     required this.paymentMethod,
     required this.printed,
     this.customerName,
+    this.customerPhone,
     this.cashierName,
   });
 }

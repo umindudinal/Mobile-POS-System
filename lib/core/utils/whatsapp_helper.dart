@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'currency_formatter.dart';
 
@@ -75,9 +76,9 @@ class WhatsAppHelper {
     return Uri.parse('https://wa.me/?text=$encoded');
   }
 
-  /// Attempts to open WhatsApp with the pre-filled reminder message.
+  /// Attempts to open WhatsApp with the pre-filled message.
   /// Returns `true` if launched, or `false` (and copies the message to clipboard).
-  static Future<bool> launchCreditReminder({
+  static Future<bool> launchWhatsAppMessage({
     String? phone,
     required String message,
   }) async {
@@ -92,6 +93,124 @@ class WhatsAppHelper {
 
     await Clipboard.setData(ClipboardData(text: message));
     return false;
+  }
+
+  /// Backward-compatible alias used by Credit Reminder & Report Summary actions.
+  static Future<bool> launchCreditReminder({
+    String? phone,
+    required String message,
+  }) {
+    return launchWhatsAppMessage(phone: phone, message: message);
+  }
+
+  /// Formats a clean WhatsApp Digital Receipt for shops without a thermal printer.
+  static String buildDigitalReceiptMessage({
+    required String shopName,
+    String? shopAddress,
+    String? shopPhone,
+    required String billNumber,
+    required DateTime createdAt,
+    required String paymentMethod,
+    required List<
+        ({
+          String name,
+          String qtyText,
+          double unitPrice,
+          String unit,
+          double totalPrice,
+        })> items,
+    required double subtotal,
+    required double discount,
+    required double totalAmount,
+    required double paidAmount,
+    String? customerName,
+    String? cashierName,
+    String status = 'completed',
+    String? footerMessage,
+    bool isSinhala = false,
+  }) {
+    final safeShop = shopName.trim().isEmpty ? 'Grocery POS' : shopName.trim();
+    final dateStr = DateFormat('yyyy-MM-dd hh:mm a').format(createdAt);
+    final isVoided = status == 'voided';
+    final isCredit = paymentMethod == 'credit';
+    final creditDue = (totalAmount - paidAmount).clamp(0.0, double.infinity);
+    final hasDue = isCredit && creditDue > 0.005;
+    final balance = (paidAmount - totalAmount).clamp(0.0, double.infinity);
+
+    final paymentLabel = switch (paymentMethod) {
+      'card' => isSinhala ? 'කාඩ් (Card)' : 'Card',
+      'qr' => 'LankaQR',
+      'credit' => paidAmount > 0
+          ? (isSinhala ? 'අර්ධ ණය (Partial Credit)' : 'Partial Credit')
+          : (isSinhala ? 'ණයට (Credit)' : 'Credit'),
+      _ => isSinhala ? 'මුදල් (Cash)' : 'Cash',
+    };
+
+    final buf = StringBuffer();
+    if (isVoided) {
+      buf.writeln(
+        isSinhala ? '❌ *අවලංගු කළ බිල (VOIDED / REFUNDED)*' : '❌ *VOIDED / REFUNDED*',
+      );
+    }
+    buf.writeln('🧾 *$safeShop*');
+    if (shopAddress != null && shopAddress.trim().isNotEmpty) {
+      buf.writeln('📍 ${shopAddress.trim()}');
+    }
+    if (shopPhone != null && shopPhone.trim().isNotEmpty) {
+      buf.writeln('📞 ${shopPhone.trim()}');
+    }
+    buf.writeln('──────────────────');
+    buf.writeln('${isSinhala ? 'බිල් අංකය' : 'Bill'}: $billNumber');
+    buf.writeln('${isSinhala ? 'දිනය' : 'Date'}: $dateStr');
+    buf.writeln('${isSinhala ? 'ගෙවීම' : 'Pay'}: $paymentLabel');
+    if (cashierName != null && cashierName.trim().isNotEmpty) {
+      buf.writeln('${isSinhala ? 'සේවකයා' : 'Staff'}: ${cashierName.trim()}');
+    }
+    if (customerName != null && customerName.trim().isNotEmpty) {
+      buf.writeln('${isSinhala ? 'පාරිභෝගිකයා' : 'Customer'}: ${customerName.trim()}');
+    }
+
+    if (items.isNotEmpty) {
+      buf.writeln('──────────────────');
+      for (var i = 0; i < items.length; i++) {
+        final item = items[i];
+        buf.writeln('${i + 1}. ${item.name}');
+        buf.writeln(
+          '   ${item.qtyText} × ${CurrencyFormatter.format(item.unitPrice)} = *${CurrencyFormatter.format(item.totalPrice)}*',
+        );
+      }
+    }
+
+    buf.writeln('──────────────────');
+    buf.writeln(
+      '${isSinhala ? 'එකතුව (Subtotal)' : 'Subtotal'}: ${CurrencyFormatter.format(subtotal)}',
+    );
+    if (discount > 0) {
+      buf.writeln(
+        '${isSinhala ? 'වට්ටම (Discount)' : 'Discount'}: -${CurrencyFormatter.format(discount)}',
+      );
+    }
+    buf.writeln(
+      '*${isSinhala ? 'මුළු මුදල (TOTAL)' : 'TOTAL'}: ${CurrencyFormatter.format(totalAmount)}*',
+    );
+    buf.writeln(
+      '${isSinhala ? 'ගෙවූ මුදල (Paid)' : 'Paid'}: ${CurrencyFormatter.format(paidAmount)}',
+    );
+    if (hasDue) {
+      buf.writeln(
+        '*${isSinhala ? 'හිඟ ණය (Credit Due)' : 'Credit Due'}: ${CurrencyFormatter.format(creditDue)}*',
+      );
+    } else {
+      buf.writeln(
+        '${isSinhala ? 'ඉතුරු (Balance)' : 'Balance'}: ${CurrencyFormatter.format(balance)}',
+      );
+    }
+
+    if (footerMessage != null && footerMessage.trim().isNotEmpty) {
+      buf.writeln('──────────────────');
+      buf.writeln('${footerMessage.trim()} 🙏');
+    }
+    return buf.toString().trim();
   }
 
   static String buildReportSummaryMessage({

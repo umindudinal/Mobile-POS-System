@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/printer_service.dart';
 import '../../../../core/services/receipt_builder.dart';
 import '../../../../core/services/web_receipt_printer.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/whatsapp_helper.dart';
 import '../../../settings/providers/shop_settings_provider.dart';
 import '../../providers/cart_provider.dart';
 
@@ -19,9 +21,11 @@ class BillReceiptDialog extends StatefulWidget {
   final double paidAmount;
   final String paymentMethod;
   final String? customerName;
+  final String? customerPhone;
   final String? cashierName;
   final bool printed;
   final bool isHistoryView;
+  final bool isSinhala;
   final String status;
   final Future<bool> Function()? onVoidBill;
 
@@ -37,9 +41,11 @@ class BillReceiptDialog extends StatefulWidget {
     required this.paidAmount,
     required this.paymentMethod,
     this.customerName,
+    this.customerPhone,
     this.cashierName,
     this.printed = false,
     this.isHistoryView = false,
+    this.isSinhala = false,
     this.status = 'completed',
     this.onVoidBill,
   });
@@ -56,6 +62,92 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
       return qty.toStringAsFixed(0);
     }
     return qty.toStringAsFixed(2);
+  }
+
+  String _buildWhatsAppReceiptText() {
+    final shop = widget.shopSettings;
+    return WhatsAppHelper.buildDigitalReceiptMessage(
+      shopName: shop.shopName,
+      shopAddress: shop.shopAddress,
+      shopPhone: shop.shopPhone,
+      billNumber: widget.billNumber,
+      createdAt: widget.createdAt,
+      paymentMethod: widget.paymentMethod,
+      items: widget.items
+          .map(
+            (i) => (
+              name: i.name,
+              qtyText: '${_formatQty(i.qty, i.unit)} ${i.unit}',
+              unitPrice: i.unitPrice,
+              unit: i.unit,
+              totalPrice: i.totalPrice,
+            ),
+          )
+          .toList(),
+      subtotal: widget.subtotal,
+      discount: widget.discount,
+      totalAmount: widget.totalAmount,
+      paidAmount: widget.paidAmount,
+      customerName: widget.customerName,
+      cashierName: widget.cashierName,
+      status: widget.status,
+      footerMessage: shop.receiptFooter,
+      isSinhala: widget.isSinhala,
+    );
+  }
+
+  Future<void> _copyDigitalReceipt() async {
+    final text = _buildWhatsAppReceiptText();
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.primaryGreen,
+          content: Text(
+            widget.isSinhala
+                ? 'බිල clipboard එකට copy කළා!'
+                : 'Digital receipt copied to clipboard!',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _shareViaWhatsApp() async {
+    final message = _buildWhatsAppReceiptText();
+    String? targetPhone = widget.customerPhone;
+
+    // If no customer phone is saved (walk-in sale), let cashier optionally type
+    // a phone number or send directly via WhatsApp contact picker.
+    if (targetPhone == null || targetPhone.trim().isEmpty) {
+      final result = await showDialog<({bool send, String? phone})>(
+        context: context,
+        builder: (_) => _WhatsAppReceiptPhoneDialog(
+          isSinhala: widget.isSinhala,
+          onCopyOnly: _copyDigitalReceipt,
+        ),
+      );
+      if (result == null || !result.send) return;
+      targetPhone = result.phone;
+    }
+
+    final launched = await WhatsAppHelper.launchWhatsAppMessage(
+      phone: targetPhone,
+      message: message,
+    );
+
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.primaryGreen,
+          content: Text(
+            widget.isSinhala
+                ? 'WhatsApp open කරන්න බැරි වුණා — බිල clipboard එකට copy කළා!'
+                : 'Could not open WhatsApp — digital receipt copied to clipboard!',
+          ),
+        ),
+      );
+    }
   }
 
   Future<bool> _executePrint() async {
@@ -500,6 +592,39 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
             Row(
               children: [
                 Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: _shareViaWhatsApp,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFDCFCE7),
+                      foregroundColor: const Color(0xFF15803D),
+                    ),
+                    icon: const Icon(Icons.chat_rounded, size: 18),
+                    label: Text(
+                      widget.isSinhala
+                          ? 'WhatsApp බිල යවන්න'
+                          : 'WhatsApp Receipt',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 40,
+                  width: 44,
+                  child: OutlinedButton(
+                    onPressed: _copyDigitalReceipt,
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: const Icon(Icons.copy_rounded, size: 18),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _printing ? null : _handlePrint,
                     icon: _printing
@@ -550,6 +675,110 @@ class _BillReceiptDialogState extends State<BillReceiptDialog> {
               ),
             ],
           ],
+        ),
+      ],
+    );
+  }
+}
+
+class _WhatsAppReceiptPhoneDialog extends StatefulWidget {
+  final bool isSinhala;
+  final Future<void> Function() onCopyOnly;
+
+  const _WhatsAppReceiptPhoneDialog({
+    required this.isSinhala,
+    required this.onCopyOnly,
+  });
+
+  @override
+  State<_WhatsAppReceiptPhoneDialog> createState() =>
+      _WhatsAppReceiptPhoneDialogState();
+}
+
+class _WhatsAppReceiptPhoneDialogState
+    extends State<_WhatsAppReceiptPhoneDialog> {
+  final _phoneCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isSi = widget.isSinhala;
+    return AlertDialog(
+      title: Row(
+        children: [
+          const Icon(Icons.chat_rounded, color: Color(0xFF15803D)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              isSi ? 'WhatsApp බිල යවන්න' : 'Send WhatsApp Receipt',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: SizedBox(
+          width: 310,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isSi
+                    ? 'Customer ගේ WhatsApp අංකය ඇතුළත් කරන්න — නැත්නම් හිස්ව තියලා WhatsApp වලින් කෙලින්ම තෝරන්න.'
+                    : 'Enter customer WhatsApp number — or leave blank to pick a contact in WhatsApp.',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _phoneCtrl,
+                autofocus: true,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: isSi
+                      ? 'WhatsApp අංකය (විකල්පයි)'
+                      : 'WhatsApp Number (Optional)',
+                  hintText: '077 123 4567',
+                  prefixIcon: const Icon(Icons.phone_outlined),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(isSi ? 'අවලංගු කරන්න' : 'Cancel'),
+        ),
+        TextButton(
+          onPressed: () async {
+            Navigator.pop(context);
+            await widget.onCopyOnly();
+          },
+          child: Text(isSi ? 'Copy කරන්න' : 'Copy'),
+        ),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF16A34A),
+          ),
+          onPressed: () {
+            final raw = _phoneCtrl.text.trim();
+            Navigator.pop(
+              context,
+              (send: true, phone: raw.isEmpty ? null : raw),
+            );
+          },
+          icon: const Icon(Icons.send_rounded, size: 16),
+          label: Text(isSi ? 'WhatsApp යවන්න' : 'Send'),
         ),
       ],
     );

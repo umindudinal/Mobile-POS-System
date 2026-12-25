@@ -269,7 +269,7 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
     }
   }
 
-  Future<void> _openBillReceipt(Sale sale, String customerName) async {
+  Future<void> _openBillReceipt(Sale sale, Customer customer) async {
     final db = ref.read(appDatabaseProvider);
     final saleItems = await db.salesDao.getItemsForSale(sale.id);
     final unitsMap = await db.salesDao.getProductUnitsMap(
@@ -304,15 +304,18 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
         totalAmount: sale.totalAmount,
         paidAmount: sale.paidAmount,
         paymentMethod: sale.paymentMethod,
-        customerName: customerName,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        cashierName: sale.cashierName,
         isHistoryView: true,
+        isSinhala: ref.read(appStringsProvider).isSi,
         status: sale.status,
         onVoidBill: sale.status == 'completed'
             ? () => BillVoidHelper.confirmAndVoidSale(
                   context,
                   ref,
                   sale: sale,
-                  customerName: customerName,
+                  customerName: customer.name,
                 )
             : null,
       ),
@@ -692,7 +695,7 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
                   child: Card(
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => _openBillReceipt(sale, customer.name),
+                      onTap: () => _openBillReceipt(sale, customer),
                       child: Padding(
                         padding: const EdgeInsets.all(14),
                         child: Row(

@@ -2049,4 +2049,112 @@ void main() {
     expect(container.read(activeOperatorNameProvider), 'Nimali');
     expect(find.text('Nimali'), findsOneWidget);
   });
+
+  test('WhatsAppHelper.buildDigitalReceiptMessage formats EN/SI itemized bills cleanly',
+      () {
+    final enBill = WhatsAppHelper.buildDigitalReceiptMessage(
+      shopName: 'Perera Grocery',
+      shopAddress: 'Main St, Kandy',
+      shopPhone: '0771234567',
+      billNumber: 'POS1-20261225-0088',
+      createdAt: DateTime(2026, 12, 25, 18, 30),
+      paymentMethod: 'cash',
+      items: const [
+        (
+          name: 'Samba Rice',
+          qtyText: '2 kg',
+          unitPrice: 250,
+          unit: 'kg',
+          totalPrice: 500,
+        ),
+      ],
+      subtotal: 500,
+      discount: 50,
+      totalAmount: 450,
+      paidAmount: 500,
+      cashierName: 'Kasun',
+      footerMessage: 'Thank you!',
+      isSinhala: false,
+    );
+    expect(enBill, contains('*Perera Grocery*'));
+    expect(enBill, contains('POS1-20261225-0088'));
+    expect(enBill, contains('Staff: Kasun'));
+    expect(enBill, contains('Samba Rice'));
+    expect(enBill, contains('*TOTAL: Rs. 450.00*'));
+    expect(enBill, contains('Balance: Rs. 50.00'));
+
+    final siCredit = WhatsAppHelper.buildDigitalReceiptMessage(
+      shopName: 'Perera Grocery',
+      billNumber: 'POS1-20261225-0089',
+      createdAt: DateTime(2026, 12, 25, 18, 45),
+      paymentMethod: 'credit',
+      items: const [],
+      subtotal: 1500,
+      discount: 0,
+      totalAmount: 1500,
+      paidAmount: 1000,
+      customerName: 'Nimal',
+      isSinhala: true,
+    );
+    expect(siCredit, contains('අර්ධ ණය (Partial Credit)'));
+    expect(siCredit, contains('හිඟ ණය (Credit Due): Rs. 500.00'));
+  });
+
+  testWidgets(
+      'BillReceiptDialog renders WhatsApp Receipt button and prompts walk-in number',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (_) => BillReceiptDialog(
+                    shopSettings: const ShopSettings(shopName: 'Perera Grocery'),
+                    billNumber: 'POS1-20261225-WA01',
+                    createdAt: DateTime(2026, 12, 25, 18, 30),
+                    items: const [
+                      CartItem(
+                        productId: 'p1',
+                        name: 'Sugar',
+                        unit: 'kg',
+                        unitPrice: 270,
+                        costPrice: 240,
+                        qty: 1,
+                      ),
+                    ],
+                    subtotal: 270,
+                    discount: 0,
+                    totalAmount: 270,
+                    paidAmount: 300,
+                    paymentMethod: 'cash',
+                    cashierName: 'Kasun',
+                  ),
+                );
+              },
+              child: const Text('Open Receipt'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Receipt'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Staff: Kasun'), findsOneWidget);
+    expect(find.text('WhatsApp Receipt'), findsOneWidget);
+
+    // Walk-in sale has no saved phone -> tapping WhatsApp Receipt opens optional phone dialog
+    await tester.tap(find.text('WhatsApp Receipt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send WhatsApp Receipt'), findsOneWidget);
+    expect(find.text('WhatsApp Number (Optional)'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send WhatsApp Receipt'), findsNothing);
+  });
 }
